@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Video Game Club Hub</title>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #0f172a; --surface: #1e293b; --surface-2: #273549; --border: #334155;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --accent-dark: #0284c7;
+      --success: #22c55e; --warn: #f59e0b; --danger: #ef4444; --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    .hidden { display: none !important; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    #topProgress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--accent); z-index: 9999; transition: width 0.25s ease; }
+    .site-header { position: sticky; top: 0; z-index: 100; background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+    .header-inner { max-width: 1180px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
+    .month-chip { font-size: 0.78rem; padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--accent); border: 1px solid var(--border); }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-tabs { display: flex; gap: 6px; }
+    .tab-btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+    .user-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; flex-wrap: wrap; }
+    .user-pill-prefix { color: var(--muted); }
+    .user-pill-text { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .badge { font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; }
+    .admin-badge { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
+    .winner-badge { background: rgba(34, 197, 94, 0.2); color: var(--success); }
+    .mobile-tabs { display: none; border-top: 1px solid var(--border); padding: 8px 12px; gap: 6px; background: var(--bg); }
+    @media (max-width: 720px) { .desktop-tabs { display: none; } .mobile-tabs { display: flex; } .mobile-tabs .tab-btn { flex: 1; } }
+    main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+    .notice-banner {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+    }
+    button { background: var(--accent-dark); color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+    button.success { background: var(--success); color: #052e16; }
+    button.danger { background: var(--danger); color: #fff; }
+    input, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; font-family: inherit; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+    .game-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+    .game-card.voted { border-color: var(--success); box-shadow: 0 0 0 1px var(--success); }
+    .game-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #020617; }
+    .game-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .game-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--border); }
+    .search-wrap { position: relative; }
+    .search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 50; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; max-height: 260px; overflow-y: auto; }
+    .search-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; }
+    .search-item:hover { background: rgba(56, 189, 248, 0.14); }
+    .search-item img { width: 56px; height: 26px; object-fit: cover; border-radius: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); display: flex; align-items: center; justify-content: center; z-index: 500; padding: 16px; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 520px; padding: 20px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border); padding: 10px 18px; border-radius: 999px; font-size: 0.88rem; z-index: 900; }
+    #toast.error { border-color: var(--danger); color: #fecaca; }
+  </style>
+</head>
+<body>
+  <div id="topProgress"></div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <h1>Game Club Hub</h1>
+        <span id="monthChip" class="month-chip">...</span>
+      </div>
+      <div class="header-right">
+        <nav class="nav-tabs desktop-tabs">
+          <button type="button" class="tab-btn" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
+          <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">History</button>
+          <button type="button" class="tab-btn hidden" data-tab="admin" id="adminTabDesktop" onclick="switchTab('admin')">Editor Dashboard</button>
+        </nav>
+        <div class="user-pill">
+          <span class="user-pill-prefix">Signed in as</span>
+          <span id="userLabel" class="user-pill-text">Sign in required</span>
+          <span id="adminUserBadge" class="badge admin-badge hidden">Admin</span>
+          <span id="gsiButtonWrap" class="hidden"></span>
+          <button id="gsiSignOutBtn" type="button" class="secondary hidden" style="padding:3px 8px; font-size:0.75rem;" onclick="signOutGsi()">Sign out</button>
+        </div>
+      </div>
+    </div>
+    <nav class="mobile-tabs">
+      <button type="button" class="tab-btn" data-tab="dashboard" onclick="switchTab('dashboard')">Dashboard</button>
+      <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">History</button>
+      <button type="button" class="tab-btn hidden" data-tab="admin" id="adminTabMobile" onclick="switchTab('admin')">Editor</button>
+    </nav>
+  </header>
+
+  <main>
+    <div id="allowlistBanner" class="notice-banner hidden"></div>
+
+    <section id="tab-dashboard">
+      <div id="nowPlayingCard" class="card hidden"></div>
+      <div id="votingSection">
+        <div class="card">
+          <h2 style="margin-top:0;">Suggest a Game</h2>
+          <div class="search-wrap" style="margin-bottom:12px;">
+            <label for="steamInput">Search Steam Store (optional auto-fill)</label>
+            <input id="steamInput" type="text" placeholder="Type a game title..." oninput="onSteamSearch(this.value)" autocomplete="off" />
+            <div id="steamResults" class="search-results hidden"></div>
+          </div>
+          <div class="form-grid">
+            <div><label for="fTitle">Game Title *</label><input id="fTitle" type="text" /></div>
+            <div><label for="fPlatforms">Platforms</label><input id="fPlatforms" type="text" /></div>
+            <div><label for="fImage">Cover Image URL</label><input id="fImage" type="url" /></div>
+            <div><label for="fStore">Store URL</label><input id="fStore" type="url" /></div>
+            <div><label for="fTrailer">Trailer URL</label><input id="fTrailer" type="url" /></div>
+            <div><label for="fScreenshots">Screenshots (comma-separated)</label><input id="fScreenshots" type="text" /></div>
+          </div>
+          <div style="margin-top:10px;"><label for="fNotes">Why should we play this?</label><textarea id="fNotes" rows="2"></textarea></div>
+          <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <button type="button" id="submitGameBtn" onclick="submitGame(this)">Submit Suggestion</button>
+            <span id="submitGateNote" style="color:var(--muted); font-size:0.84rem;"></span>
+          </div>
+        </div>
+        <h2 style="margin:18px 0 12px;">This Month's Nominees</h2>
+        <div id="votingGrid" class="grid"></div>
+      </div>
+    </section>
+
+    <section id="tab-history" class="hidden">
+      <h2>Past Club Picks</h2>
+      <div id="historyGrid" class="grid"></div>
+    </section>
+
+    <section id="tab-admin" class="hidden">
+      <div class="card">
+        <h2 style="margin-top:0;">Phase Control</h2>
+        <p style="color:var(--muted);">Phase: <strong id="adminPhaseLabel">...</strong></p>
+        <button type="button" onclick="togglePhase('voting')">Open Voting</button>
+        <button type="button" class="secondary" onclick="togglePhase('closed')">Close Voting (Now Playing)</button>
+      </div>
+      <div class="card">
+        <h2 style="margin-top:0;">Manage Suggestions</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Game</th><th>Submitted By</th><th>Votes</th><th>Winner / Archive</th><th>Actions</th></tr></thead>
+            <tbody id="adminSuggestionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Current Month Override</h3>
+        <div style="display:flex; gap:10px; max-width:340px;">
+          <input id="overrideMonthInput" type="month" />
+          <button type="button" class="secondary" onclick="saveMonthOverride()">Update</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">Allowed Voters & Submitters</h3>
+        <p style="color:var(--muted); margin-top:0; font-size:0.86rem;">
+          Leave empty to allow any verified Google account. Admins are always allowed.
+        </p>
+        <div style="display:flex; gap:10px; max-width:440px; margin-bottom:12px;">
+          <input id="allowedEmailInput" type="email" placeholder="friend@gmail.com" />
+          <button type="button" onclick="addAllowedEmail()">Add</button>
+        </div>
+        <div id="allowedEmailsList" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="archiveModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 style="margin-top:0;">Archive Winner & Advance Month</h3>
+      <p id="archiveModalText" style="color:var(--muted);"></p>
+      <div class="modal-actions">
+        <button type="button" class="secondary" onclick="closeModal('archiveModal')">Cancel</button>
+        <button type="button" class="success" onclick="confirmArchive()">Confirm & Archive</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+
+  <script>
+    // Replace these two values before publishing to GitHub Pages:
+    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+    const GOOGLE_OAUTH_CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
+
+    const CACHE_KEY = 'gameClubDashboardCache';
+    const GSI_TOKEN_KEY = 'gameClubGsiIdToken';
+
+    let appState = null;
+    let activeTab = 'dashboard';
+    let gsiReady = false;
+    let steamTimer = null;
+    let pendingArchiveId = '';
+
+    function getStoredIdToken_() {
+      return localStorage.getItem(GSI_TOKEN_KEY) || '';
+    }
+
+    function isJwtExpired_(token) {
+      if (!token) return true;
+      const parts = String(token).split('.');
+      if (parts.length !== 3) return true;
+      try {
+        const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const payload = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)));
+        const expMs = Number(payload.exp || 0) * 1000;
+        return !expMs || Date.now() >= (expMs - 30000);
+      } catch (_) {
+        return true;
+      }
+    }
+
+    function isUserAllowedToParticipate_() {
+      const u = appState && appState.user;
+      if (!u || !u.isSignedIn) return false;
+      if (u.isAdmin) return true;
+      return u.isAllowed !== false;
+    }
+
+    async function apiCall(action, payload = {}, overrideToken = null) {
+      const token = overrideToken !== null ? overrideToken : getStoredIdToken_();
+      const res = await fetch(APPS_SCRIPT_API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, payload, idToken: token })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || 'API error');
+      return json.data;
+    }
+
+    function initGsiButton() {
+      const wrap = document.getElementById('gsiButtonWrap');
+      if (!wrap || !GOOGLE_OAUTH_CLIENT_ID || !window.google?.accounts?.id) return;
+      if (!gsiReady) {
+        google.accounts.id.initialize({
+          client_id: GOOGLE_OAUTH_CLIENT_ID,
+          ux_mode: 'popup',
+          callback: res => {
+            if (!res?.credential) return toast('Sign-in failed.', true);
+            localStorage.setItem(GSI_TOKEN_KEY, res.credential);
+            localStorage.removeItem(CACHE_KEY);
+            appState = null;
+            toast('Signed in with Google.');
+            loadData();
+          }
+        });
+        gsiReady = true;
+      }
+      wrap.innerHTML = '';
+      google.accounts.id.renderButton(wrap, { theme: 'outline', size: 'medium', text: 'signin_with', shape: 'pill' });
+    }
+
+    function signOutGsi() {
+      localStorage.removeItem(GSI_TOKEN_KEY);
+      localStorage.removeItem(CACHE_KEY);
+      google.accounts?.id?.disableAutoSelect();
+      appState = null;
+      loadData();
+    }
+
+    function hydrateFromCache_() {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return false;
+      try {
+        const cached = JSON.parse(raw);
+        const token = getStoredIdToken_();
+        if (cached?.user?.authMethod === 'gsi' && isJwtExpired_(token)) {
+          localStorage.removeItem(GSI_TOKEN_KEY);
+          cached.user = { ...cached.user, email: '', displayName: 'Sign in required', authMethod: 'anonymous', isSignedIn: false, isAdmin: false, isAllowed: false, tokenRequired: true };
+          cached.userVotedId = '';
+        }
+        applyDashboardData(cached);
+        return true;
+      } catch (_) {
+        localStorage.removeItem(CACHE_KEY);
+        return false;
+      }
+    }
+
+    async function loadData(isRetry = false) {
+      const token = isRetry ? '' : getStoredIdToken_();
+      setLoadingBar(true);
+      try {
+        const data = await apiCall('dashboard', {}, token);
+        localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+        applyDashboardData(data);
+      } catch (err) {
+        const msg = String(err.message || err).toLowerCase();
+        if (!isRetry && token && (msg.includes('expired') || msg.includes('invalid') || msg.includes('token'))) {
+          localStorage.removeItem(GSI_TOKEN_KEY);
+          localStorage.removeItem(CACHE_KEY);
+          toast('Your saved Google sign-in expired. Please sign in again.', true);
+          return loadData(true);
+        }
+        toast('Failed to load: ' + (err.message || err), true);
+      } finally {
+        setLoadingBar(false);
+      }
+    }
+
+    function applyDashboardData(data) {
+      appState = data;
+      const u = data.user || {};
+      document.getElementById('monthChip').textContent = data.currentMonthLabel || data.currentMonth;
+      document.getElementById('userLabel').textContent = u.displayName || 'Sign in required';
+      document.getElementById('adminUserBadge').classList.toggle('hidden', !u.isAdmin);
+      document.getElementById('adminTabDesktop').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
+      document.getElementById('adminTabMobile').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
+
+      const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
+      document.getElementById('gsiButtonWrap').classList.toggle('hidden', validGsi);
+      document.getElementById('gsiSignOutBtn').classList.toggle('hidden', !validGsi);
+      setTimeout(initGsiButton, 50);
+
+      const banner = document.getElementById('allowlistBanner');
+      const submitBtn = document.getElementById('submitGameBtn');
+      const submitNote = document.getElementById('submitGateNote');
+
+      if (!u.isSignedIn) {
+        banner.textContent = 'Sign in with Google above to submit game suggestions and cast your monthly vote.';
+        banner.classList.remove('hidden');
+        submitBtn.disabled = true;
+        submitNote.textContent = 'Sign in required.';
+      } else if (u.allowlistEnabled && !u.isAdmin && !u.isAllowed) {
+        banner.textContent = `Your account (${u.email}) is not on the club allowlist. You can still browse nominees and history, while voting and submissions are disabled.`;
+        banner.classList.remove('hidden');
+        submitBtn.disabled = true;
+        submitNote.textContent = 'Not on allowlist.';
+      } else {
+        banner.classList.add('hidden');
+        submitBtn.disabled = false;
+        submitNote.textContent = '';
+      }
+
+      document.getElementById('adminPhaseLabel').textContent = data.phase === 'voting' ? 'Voting Open' : 'Closed (Now Playing)';
+      document.getElementById('overrideMonthInput').value = data.currentMonth || '';
+      renderNowPlaying();
+      renderVotingGrid();
+      renderHistory();
+      renderAdminTable();
+      renderAllowedEmails(data.allowedEmails || []);
+      switchTab(u.isAdmin || activeTab !== 'admin' ? activeTab : 'dashboard');
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      ['dashboard', 'history', 'admin'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isAdmin = appState?.user?.isAdmin;
+        btn.classList.toggle('hidden', btn.dataset.tab === tab || (btn.dataset.tab === 'admin' && !isAdmin));
+      });
+    }
+
+    function esc_(s) { return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+    function setLoadingBar(on) { const el = document.getElementById('topProgress'); el.style.width = on ? '70%' : '100%'; if (!on) setTimeout(() => el.style.width = '0', 220); }
+    let toastTimer;
+    function toast(msg, isError) { const el = document.getElementById('toast'); el.textContent = msg; el.className = isError ? 'error' : ''; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 3200); }
+
+    function renderNowPlaying() {
+      const card = document.getElementById('nowPlayingCard'), votingSec = document.getElementById('votingSection');
+      if (appState?.phase === 'closed' && appState?.nowPlaying) {
+        const g = appState.nowPlaying;
+        card.classList.remove('hidden'); votingSec.classList.add('hidden');
+        card.innerHTML = `<span class="badge winner-badge">Now Playing • ${esc_(g.monthLabel)}</span><h2 style="margin:8px 0 4px;">${esc_(g.title)}</h2><div style="color:var(--muted);">${esc_(g.platforms)} • ${g.votes} votes</div>${g.notes ? `<p>${esc_(g.notes)}</p>` : ''}`;
+      } else { card.classList.add('hidden'); votingSec.classList.remove('hidden'); }
+    }
+
+    function renderVotingGrid() {
+      const grid = document.getElementById('votingGrid'), items = appState?.suggestions || [];
+      const canParticipate = isUserAllowedToParticipate_();
+      grid.innerHTML = items.length ? items.map(g => {
+        const isVoted = appState.userVotedId === g.id;
+        const btnLabel = !appState?.user?.isSignedIn
+          ? 'Sign in to vote'
+          : (!canParticipate ? 'Not allowed' : (isVoted ? 'Voted ✓' : 'Vote'));
+        return `<article class="game-card ${isVoted ? 'voted' : ''}">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms)}</div><div class="game-footer"><span><strong>${g.votes}</strong> votes</span><button type="button" class="${isVoted ? 'success' : ''}" ${!canParticipate ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button></div></div></article>`;
+      }).join('') : '<div class="card">No suggestions yet.</div>';
+    }
+
+    function renderHistory() {
+      const grid = document.getElementById('historyGrid'), items = appState?.history || [];
+      grid.innerHTML = items.length ? items.map(g => `<article class="game-card">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><span class="badge winner-badge">${esc_(g.monthLabel)}</span><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${g.votes} votes</div></div></article>`).join('') : '<div class="card">No archived games yet.</div>';
+    }
+
+    function renderAdminTable() {
+      const body = document.getElementById('adminSuggestionsBody'), items = appState?.suggestions || [];
+      const maxVotes = Math.max(...items.map(s => s.votes), 0);
+      body.innerHTML = items.map(g => `<tr><td>${esc_(g.title)}</td><td>${esc_(g.submittedBy)}</td><td>${g.votes}</td><td>${maxVotes > 0 && g.votes === maxVotes ? `<button type="button" class="success" onclick="openArchiveModal('${esc_(g.id)}')">Archive</button>` : '—'}</td><td><button type="button" class="danger" onclick="removeSuggestion('${esc_(g.id)}')">Delete</button></td></tr>`).join('');
+    }
+
+    function renderAllowedEmails(emails) {
+      const wrap = document.getElementById('allowedEmailsList');
+      if (!wrap) return;
+      if (!emails.length) {
+        wrap.innerHTML = '<span style="color:var(--muted); font-size:0.85rem;">Open to all signed-in Google accounts.</span>';
+        return;
+      }
+      wrap.innerHTML = emails.map(email => `
+        <span class="user-pill">
+          <span>${esc_(email)}</span>
+          <button type="button" class="secondary" style="padding:2px 7px; font-size:0.75rem;" onclick="removeAllowedEmail('${esc_(email)}')">×</button>
+        </span>`).join('');
+    }
+
+    async function addAllowedEmail() {
+      const input = document.getElementById('allowedEmailInput');
+      const email = input.value.trim();
+      if (!email) return toast('Enter an email address.', true);
+      setLoadingBar(true);
+      try {
+        await apiCall('addAllowedEmail', { email });
+        input.value = '';
+        toast('Added to allowlist.');
+        await loadData();
+      } catch (err) {
+        toast(err.message, true);
+      } finally { setLoadingBar(false); }
+    }
+
+    async function removeAllowedEmail(email) {
+      setLoadingBar(true);
+      try {
+        await apiCall('removeAllowedEmail', { email });
+        toast('Removed from allowlist.');
+        await loadData();
+      } catch (err) {
+        toast(err.message, true);
+      } finally { setLoadingBar(false); }
+    }
+
+    function onSteamSearch(val) {
+      clearTimeout(steamTimer);
+      const box = document.getElementById('steamResults');
+      if (val.trim().length < 2) return box.classList.add('hidden');
+      steamTimer = setTimeout(async () => {
+        const items = await apiCall('steamSearch', { query: val });
+        if (!items?.length) return box.classList.add('hidden');
+        box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
+        box.classList.remove('hidden');
+      }, 280);
+    }
+
+    async function pickSteamGame(appId) {
+      document.getElementById('steamResults').classList.add('hidden');
+      const d = await apiCall('steamDetails', { appId });
+      fTitle.value = d.title || ''; fPlatforms.value = d.platforms || ''; fImage.value = d.imageUrl || '';
+      fStore.value = d.storeUrl || ''; fTrailer.value = d.trailerUrl || ''; fScreenshots.value = (d.screenshots || []).join(', ');
+    }
+
+    async function submitGame(btn) {
+      if (!isUserAllowedToParticipate_()) return toast('You are not authorized to submit suggestions.', true);
+      const game = { title: fTitle.value.trim(), platforms: fPlatforms.value.trim(), imageUrl: fImage.value.trim(), storeUrl: fStore.value.trim(), trailerUrl: fTrailer.value.trim(), screenshots: fScreenshots.value.trim(), notes: fNotes.value.trim() };
+      if (!game.title) return toast('Enter a game title.', true);
+      btn.disabled = true;
+      try {
+        await apiCall('submitSuggestion', { game });
+        toast('Suggestion submitted!');
+        ['steamInput','fTitle','fPlatforms','fImage','fStore','fTrailer','fScreenshots','fNotes'].forEach(id => document.getElementById(id).value = '');
+        await loadData();
+      } catch (err) {
+        if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
+        toast(err.message, true);
+      } finally { btn.disabled = false; }
+    }
+
+    async function vote(id) {
+      if (!isUserAllowedToParticipate_()) return toast('You are not authorized to vote.', true);
+      try {
+        await apiCall('castVote', { suggestionId: id });
+        toast('Vote saved!');
+        await loadData();
+      } catch (err) {
+        if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
+        toast(err.message, true);
+      }
+    }
+
+    async function togglePhase(phase) { await apiCall('updatePhase', { phase }); toast('Phase updated.'); await loadData(); }
+    async function saveMonthOverride() { await apiCall('updateMonth', { month: overrideMonthInput.value }); toast('Month updated.'); await loadData(); }
+    async function removeSuggestion(id) { if (!confirm('Delete suggestion?')) return; await apiCall('deleteSuggestion', { suggestionId: id }); await loadData(); }
+    function openArchiveModal(id) { pendingArchiveId = id; archiveModalText.textContent = 'Archive this winner and advance to next month?'; archiveModal.classList.remove('hidden'); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    async function confirmArchive() { await apiCall('archiveWinner', { suggestionId: pendingArchiveId }); closeModal('archiveModal'); toast('Archived!'); await loadData(); }
+
+    hydrateFromCache_();
+    loadData();
+  </script>
+</body>
+</html>
