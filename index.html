@@ -19,9 +19,10 @@
     #topProgress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--accent); z-index: 9999; transition: width 0.25s ease; }
     .site-header { position: sticky; top: 0; z-index: 100; background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
     .header-inner { max-width: 1180px; margin: 0 auto; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
     .month-chip { font-size: 0.78rem; padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--accent); border: 1px solid var(--border); }
+    .phase-chip.closed { color: #fde68a; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); }
     .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .nav-tabs { display: flex; gap: 6px; }
     .tab-btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
@@ -67,6 +68,13 @@
     .search-item img { width: 56px; height: 26px; object-fit: cover; border-radius: 4px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    .sub-muted { display: block; color: var(--muted); font-size: 0.76rem; }
+    .menu-wrap { position: relative; display: inline-block; }
+    .menu-btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 4px 10px; border-radius: 8px; cursor: pointer; font-weight: 700; line-height: 1.2; }
+    .menu-dropdown { position: absolute; right: 0; top: calc(100% + 4px); min-width: 210px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 6px; z-index: 300; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); }
+    .menu-item { display: block; width: 100%; text-align: left; background: transparent; color: var(--text); padding: 8px 10px; border-radius: 7px; font-size: 0.85rem; font-weight: 500; }
+    .menu-item:hover { background: rgba(56, 189, 248, 0.14); }
+    .menu-item.danger { color: #fecaca; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); display: flex; align-items: center; justify-content: center; z-index: 500; padding: 16px; }
     .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 520px; padding: 20px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
@@ -82,6 +90,7 @@
       <div class="brand">
         <h1>Game Club Hub</h1>
         <span id="monthChip" class="month-chip">...</span>
+        <span id="phaseChip" class="month-chip phase-chip">...</span>
       </div>
       <div class="header-right">
         <nav class="nav-tabs desktop-tabs">
@@ -156,7 +165,7 @@
         <h2 style="margin-top:0;">Manage Suggestions</h2>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Game</th><th>Submitted By</th><th>Votes</th><th>Winner / Archive</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Game</th><th>Requested By</th><th>Votes</th><th>Actions</th></tr></thead>
             <tbody id="adminSuggestionsBody"></tbody>
           </table>
         </div>
@@ -193,6 +202,26 @@
     </div>
   </div>
 
+  <div id="editModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 style="margin-top:0;">Edit Suggestion</h3>
+      <input id="editId" type="hidden" />
+      <div class="form-grid">
+        <div><label for="eTitle">Title *</label><input id="eTitle" type="text" /></div>
+        <div><label for="ePlatforms">Platforms</label><input id="ePlatforms" type="text" /></div>
+        <div><label for="eImage">Cover Image URL</label><input id="eImage" type="url" /></div>
+        <div><label for="eStore">Store URL</label><input id="eStore" type="url" /></div>
+        <div><label for="eTrailer">Trailer URL</label><input id="eTrailer" type="url" /></div>
+        <div><label for="eScreenshots">Screenshots</label><input id="eScreenshots" type="text" /></div>
+      </div>
+      <div style="margin-top:10px;"><label for="eNotes">Notes</label><textarea id="eNotes" rows="2"></textarea></div>
+      <div class="modal-actions">
+        <button type="button" class="secondary" onclick="closeModal('editModal')">Cancel</button>
+        <button type="button" onclick="saveEditedSuggestion()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="hidden"></div>
 
   <script>
@@ -212,7 +241,6 @@
     let lastFetchedAt = 0;
     let inflightLoadPromise = null;
 
-    // Session-level caches to avoid redundant Apps Script round-trips
     const steamSearchCache = new Map();
     const steamDetailsCache = new Map();
 
@@ -239,6 +267,10 @@
       if (!u || !u.isSignedIn) return false;
       if (u.isAdmin) return true;
       return u.isAllowed !== false;
+    }
+
+    function isVotingOpen_() {
+      return (appState && appState.phase) === 'voting';
     }
 
     function persistDashboardCache_() {
@@ -272,11 +304,16 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, payload, idToken: token })
       });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} while calling ${action}`);
+      const text = await res.text();
+      let json;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        throw new Error(`Non-JSON response (HTTP ${res.status}) from ${action}: ${text.slice(0, 120)}`);
       }
-      const json = await res.json();
-      if (!json.ok) throw new Error(json.error || 'API error');
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || `HTTP ${res.status} API error`);
+      }
       return json.data;
     }
 
@@ -324,7 +361,7 @@
         const token = getStoredIdToken_();
         if (cached?.user?.authMethod === 'gsi' && isJwtExpired_(token)) {
           localStorage.removeItem(GSI_TOKEN_KEY);
-          cached.user = { ...cached.user, email: '', displayName: 'Sign in required', authMethod: 'anonymous', isSignedIn: false, isAdmin: false, isAllowed: false, tokenRequired: true };
+          cached.user = { ...cached.user, email: '', name: '', displayName: 'Sign in required', authMethod: 'anonymous', isSignedIn: false, isAdmin: false, isAllowed: false, tokenRequired: true };
           cached.userVotedId = '';
         }
         lastFetchedAt = fetchedAt;
@@ -379,7 +416,13 @@
     function applyDashboardData(data) {
       appState = data;
       const u = data.user || {};
+      const votingOpen = data.phase === 'voting';
+
       document.getElementById('monthChip').textContent = data.currentMonthLabel || data.currentMonth;
+      const phaseChip = document.getElementById('phaseChip');
+      phaseChip.textContent = votingOpen ? 'Voting Open' : 'Voting Closed';
+      phaseChip.classList.toggle('closed', !votingOpen);
+
       document.getElementById('userLabel').textContent = u.displayName || 'Sign in required';
       document.getElementById('adminUserBadge').classList.toggle('hidden', !u.isAdmin);
       document.getElementById('adminTabDesktop').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
@@ -406,13 +449,18 @@
         banner.classList.remove('hidden');
         submitBtn.disabled = true;
         submitNote.textContent = 'Not on allowlist.';
+      } else if (!votingOpen) {
+        banner.textContent = 'Voting is currently closed for this month. Nominee voting is locked until the next voting phase opens.';
+        banner.classList.remove('hidden');
+        submitBtn.disabled = true;
+        submitNote.textContent = 'Voting is closed.';
       } else {
         banner.classList.add('hidden');
         submitBtn.disabled = false;
         submitNote.textContent = '';
       }
 
-      document.getElementById('adminPhaseLabel').textContent = data.phase === 'voting' ? 'Voting Open' : 'Closed (Now Playing)';
+      document.getElementById('adminPhaseLabel').textContent = votingOpen ? 'Voting Open' : 'Closed (Now Playing)';
       document.getElementById('overrideMonthInput').value = data.currentMonth || '';
       renderNowPlaying();
       renderVotingGrid();
@@ -424,6 +472,7 @@
 
     function switchTab(tab) {
       activeTab = tab;
+      closeAllRowMenus_();
       ['dashboard', 'history', 'admin'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab));
       document.querySelectorAll('.tab-btn').forEach(btn => {
         const isAdmin = appState?.user?.isAdmin;
@@ -448,12 +497,15 @@
     function renderVotingGrid() {
       const grid = document.getElementById('votingGrid'), items = appState?.suggestions || [];
       const canParticipate = isUserAllowedToParticipate_();
+      const votingOpen = isVotingOpen_();
+      const canVote = canParticipate && votingOpen;
+
       grid.innerHTML = items.length ? items.map(g => {
         const isVoted = appState.userVotedId === g.id;
         const btnLabel = !appState?.user?.isSignedIn
           ? 'Sign in to vote'
-          : (!canParticipate ? 'Not allowed' : (isVoted ? 'Voted ✓' : 'Vote'));
-        return `<article class="game-card ${isVoted ? 'voted' : ''}">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms)}</div><div class="game-footer"><span><strong>${g.votes}</strong> votes</span><button type="button" class="${isVoted ? 'success' : ''}" ${!canParticipate ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button></div></div></article>`;
+          : (!canParticipate ? 'Not allowed' : (!votingOpen ? 'Voting Closed' : (isVoted ? 'Voted ✓' : 'Vote')));
+        return `<article class="game-card ${isVoted ? 'voted' : ''}">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms)}</div><div class="game-footer"><span><strong>${g.votes}</strong> votes</span><button type="button" class="${isVoted ? 'success' : ''}" ${!canVote ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button></div></div></article>`;
       }).join('') : '<div class="card">No suggestions yet.</div>';
     }
 
@@ -462,10 +514,108 @@
       grid.innerHTML = items.length ? items.map(g => `<article class="game-card">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><span class="badge winner-badge">${esc_(g.monthLabel)}</span><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${g.votes} votes</div></div></article>`).join('') : '<div class="card">No archived games yet.</div>';
     }
 
+    function formatSubmitterName_(g) {
+      if (g.submittedByName) return g.submittedByName;
+      const raw = String(g.submittedBy || '').trim();
+      const match = raw.match(/^(.+?)\s*\(/);
+      if (match) return match[1].trim();
+      return raw.includes('@') ? raw.split('@')[0] : (raw || 'Member');
+    }
+
     function renderAdminTable() {
-      const body = document.getElementById('adminSuggestionsBody'), items = appState?.suggestions || [];
+      const body = document.getElementById('adminSuggestionsBody');
+      const items = appState?.suggestions || [];
       const maxVotes = Math.max(...items.map(s => s.votes), 0);
-      body.innerHTML = items.map(g => `<tr><td>${esc_(g.title)}</td><td>${esc_(g.submittedBy)}</td><td>${g.votes}</td><td>${maxVotes > 0 && g.votes === maxVotes ? `<button type="button" class="success" onclick="openArchiveModal('${esc_(g.id)}')">Archive</button>` : '—'}</td><td><button type="button" class="danger" onclick="removeSuggestion('${esc_(g.id)}')">Delete</button></td></tr>`).join('');
+
+      body.innerHTML = items.map(g => {
+        const isLeader = maxVotes > 0 && g.votes === maxVotes;
+        const name = formatSubmitterName_(g);
+        return `
+          <tr>
+            <td>
+              <strong>${esc_(g.title)}</strong>
+              ${isLeader ? ' <span class="badge winner-badge">Leader</span>' : ''}
+            </td>
+            <td>
+              <span>${esc_(name)}</span>
+              ${g.submittedBy ? `<span class="sub-muted">${esc_(g.submittedBy)}</span>` : ''}
+            </td>
+            <td>${g.votes}</td>
+            <td>
+              <div class="menu-wrap">
+                <button type="button" class="menu-btn" aria-label="Actions for ${esc_(g.title)}" onclick="toggleRowMenu(event, '${esc_(g.id)}')">⋮</button>
+                <div id="menu-${esc_(g.id)}" class="menu-dropdown hidden">
+                  <button type="button" class="menu-item" onclick="openEditModal('${esc_(g.id)}')">Edit details</button>
+                  <button type="button" class="menu-item" onclick="openArchiveModal('${esc_(g.id)}')">Select as winner & archive</button>
+                  <button type="button" class="menu-item danger" onclick="removeSuggestion('${esc_(g.id)}')">Delete suggestion</button>
+                </div>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function closeAllRowMenus_() {
+      document.querySelectorAll('.menu-dropdown').forEach(el => el.classList.add('hidden'));
+    }
+
+    function toggleRowMenu(event, id) {
+      event.stopPropagation();
+      const target = document.getElementById('menu-' + id);
+      const wasOpen = target && !target.classList.contains('hidden');
+      closeAllRowMenus_();
+      if (target && !wasOpen) target.classList.remove('hidden');
+    }
+
+    document.addEventListener('click', closeAllRowMenus_);
+
+    function openEditModal(id) {
+      closeAllRowMenus_();
+      const g = (appState?.suggestions || []).find(s => String(s.id) === String(id));
+      if (!g) return;
+      editId.value = g.id;
+      eTitle.value = g.title || '';
+      ePlatforms.value = g.platforms || '';
+      eImage.value = g.imageUrl || '';
+      eStore.value = g.storeUrl || '';
+      eTrailer.value = g.trailerUrl || '';
+      eScreenshots.value = (g.screenshots || []).join(', ');
+      eNotes.value = g.notes || '';
+      editModal.classList.remove('hidden');
+    }
+
+    async function saveEditedSuggestion() {
+      const updated = {
+        id: editId.value,
+        title: eTitle.value.trim(),
+        platforms: ePlatforms.value.trim(),
+        imageUrl: eImage.value.trim(),
+        storeUrl: eStore.value.trim(),
+        trailerUrl: eTrailer.value.trim(),
+        screenshots: eScreenshots.value.trim(),
+        notes: eNotes.value.trim()
+      };
+      if (!updated.title) return toast('Title is required.', true);
+      setLoadingBar(true);
+      try {
+        await apiCall('editSuggestion', { suggestion: updated });
+        const target = (appState?.suggestions || []).find(s => String(s.id) === String(updated.id));
+        if (target) {
+          Object.assign(target, updated, {
+            screenshots: updated.screenshots ? updated.screenshots.split(',').map(s => s.trim()).filter(Boolean) : []
+          });
+          sortSuggestionsInPlace_();
+          renderVotingGrid();
+          renderAdminTable();
+          persistDashboardCache_();
+        }
+        closeModal('editModal');
+        toast('Suggestion updated.');
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setLoadingBar(false);
+      }
     }
 
     function renderAllowedEmails(emails) {
@@ -555,6 +705,7 @@
     }
 
     async function submitGame(btn) {
+      if (!isVotingOpen_()) return toast('Voting is currently closed.', true);
       if (!isUserAllowedToParticipate_()) return toast('You are not authorized to submit suggestions.', true);
       const game = { title: fTitle.value.trim(), platforms: fPlatforms.value.trim(), imageUrl: fImage.value.trim(), storeUrl: fStore.value.trim(), trailerUrl: fTrailer.value.trim(), screenshots: fScreenshots.value.trim(), notes: fNotes.value.trim() };
       if (!game.title) return toast('Enter a game title.', true);
@@ -568,7 +719,8 @@
           appState.suggestions.push({
             id: res?.id || String(Date.now()),
             month: appState.currentMonth || '',
-            submittedBy: appState.user?.email || '',
+            submittedBy: res?.submittedBy || appState.user?.email || '',
+            submittedByName: res?.submittedByName || appState.user?.name || appState.user?.email || '',
             title: game.title,
             imageUrl: game.imageUrl,
             platforms: game.platforms,
@@ -593,6 +745,7 @@
     }
 
     async function vote(id) {
+      if (!isVotingOpen_()) return toast('Voting is currently closed.', true);
       if (!isUserAllowedToParticipate_()) return toast('You are not authorized to vote.', true);
       if (!appState) return;
 
@@ -631,8 +784,7 @@
       await apiCall('updatePhase', { phase });
       if (appState) {
         appState.phase = phase;
-        document.getElementById('adminPhaseLabel').textContent = phase === 'voting' ? 'Voting Open' : 'Closed (Now Playing)';
-        renderNowPlaying();
+        applyDashboardData(appState);
         persistDashboardCache_();
       }
       toast('Phase updated.');
@@ -647,6 +799,7 @@
     }
 
     async function removeSuggestion(id) {
+      closeAllRowMenus_();
       if (!confirm('Delete suggestion?')) return;
       await apiCall('deleteSuggestion', { suggestionId: id });
       if (appState?.suggestions) {
@@ -659,7 +812,7 @@
       toast('Suggestion deleted.');
     }
 
-    function openArchiveModal(id) { pendingArchiveId = id; archiveModalText.textContent = 'Archive this winner and advance to next month?'; archiveModal.classList.remove('hidden'); }
+    function openArchiveModal(id) { closeAllRowMenus_(); pendingArchiveId = id; archiveModalText.textContent = 'Archive this winner and advance to next month?'; archiveModal.classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
 
     async function confirmArchive() {
