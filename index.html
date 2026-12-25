@@ -22,7 +22,9 @@
     .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .brand h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
     .month-chip { font-size: 0.78rem; padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--accent); border: 1px solid var(--border); }
-    .phase-chip.closed { color: #fde68a; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); }
+    .phase-chip.suggesting { color: #bae6fd; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14); }
+    .phase-chip.voting { color: #bbf7d0; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.14); }
+    .phase-chip.now_playing { color: #fde68a; border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); }
     .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .nav-tabs { display: flex; gap: 6px; }
     .tab-btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
@@ -38,20 +40,12 @@
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 12px; }
     .section-head h2 { margin: 0; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
-    .notice-banner {
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      color: #fde68a;
-      border-radius: var(--radius);
-      padding: 12px 14px;
-      margin-bottom: 16px;
-      font-size: 0.9rem;
-    }
     button { background: var(--accent-dark); color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
-    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
     button.success { background: var(--success); color: #052e16; }
     button.danger { background: var(--danger); color: #fff; }
+    button.active-phase { outline: 2px solid var(--accent); }
     input, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; font-family: inherit; }
     label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
@@ -90,7 +84,7 @@
       <div class="brand">
         <h1>Game Club Hub</h1>
         <span id="monthChip" class="month-chip">...</span>
-        <span id="phaseChip" class="month-chip phase-chip">...</span>
+        <span id="phaseChip" class="month-chip phase-chip suggesting">...</span>
       </div>
       <div class="header-right">
         <nav class="nav-tabs desktop-tabs">
@@ -116,32 +110,32 @@
   </header>
 
   <main>
-    <div id="allowlistBanner" class="notice-banner hidden"></div>
-
     <section id="tab-dashboard">
       <div id="nowPlayingCard" class="card hidden"></div>
-      <div id="votingSection">
-        <div class="card">
-          <h2 style="margin-top:0;">Suggest a Game</h2>
-          <div class="search-wrap" style="margin-bottom:12px;">
-            <label for="steamInput">Search Steam Store (optional auto-fill)</label>
-            <input id="steamInput" type="text" placeholder="Type a game title..." oninput="onSteamSearch(this.value)" autocomplete="off" />
-            <div id="steamResults" class="search-results hidden"></div>
-          </div>
-          <div class="form-grid">
-            <div><label for="fTitle">Game Title *</label><input id="fTitle" type="text" /></div>
-            <div><label for="fPlatforms">Platforms</label><input id="fPlatforms" type="text" /></div>
-            <div><label for="fImage">Cover Image URL</label><input id="fImage" type="url" /></div>
-            <div><label for="fStore">Store URL</label><input id="fStore" type="url" /></div>
-            <div><label for="fTrailer">Trailer URL</label><input id="fTrailer" type="url" /></div>
-            <div><label for="fScreenshots">Screenshots (comma-separated)</label><input id="fScreenshots" type="text" /></div>
-          </div>
-          <div style="margin-top:10px;"><label for="fNotes">Why should we play this?</label><textarea id="fNotes" rows="2"></textarea></div>
-          <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <button type="button" id="submitGameBtn" onclick="submitGame(this)">Submit Suggestion</button>
-            <span id="submitGateNote" style="color:var(--muted); font-size:0.84rem;"></span>
-          </div>
+
+      <div id="suggestionCard" class="card">
+        <h2 style="margin-top:0;">Suggest a Game</h2>
+        <div class="search-wrap" style="margin-bottom:12px;">
+          <label for="steamInput">Search Steam Store (optional auto-fill)</label>
+          <input id="steamInput" type="text" placeholder="Type a game title..." oninput="onSteamSearch(this.value)" autocomplete="off" />
+          <div id="steamResults" class="search-results hidden"></div>
         </div>
+        <div class="form-grid">
+          <div><label for="fTitle">Game Title *</label><input id="fTitle" type="text" /></div>
+          <div><label for="fPlatforms">Platforms</label><input id="fPlatforms" type="text" /></div>
+          <div><label for="fImage">Cover Image URL</label><input id="fImage" type="url" /></div>
+          <div><label for="fStore">Store URL</label><input id="fStore" type="url" /></div>
+          <div><label for="fTrailer">Trailer URL</label><input id="fTrailer" type="url" /></div>
+          <div><label for="fScreenshots">Screenshots (comma-separated)</label><input id="fScreenshots" type="text" /></div>
+        </div>
+        <div style="margin-top:10px;"><label for="fNotes">Why should we play this?</label><textarea id="fNotes" rows="2"></textarea></div>
+        <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <button type="button" id="submitGameBtn" onclick="submitGame(this)">Submit Suggestion</button>
+          <span id="submitGateNote" style="color:var(--muted); font-size:0.84rem;"></span>
+        </div>
+      </div>
+
+      <div id="nomineesSection">
         <div class="section-head">
           <h2>This Month's Nominees</h2>
         </div>
@@ -158,8 +152,11 @@
       <div class="card">
         <h2 style="margin-top:0;">Phase Control</h2>
         <p style="color:var(--muted);">Phase: <strong id="adminPhaseLabel">...</strong></p>
-        <button type="button" onclick="togglePhase('voting')">Open Voting</button>
-        <button type="button" class="secondary" onclick="togglePhase('closed')">Close Voting (Now Playing)</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="phaseBtnSuggesting" onclick="setPhase('suggesting')">Suggestion Phase</button>
+          <button type="button" id="phaseBtnVoting" class="secondary" onclick="setPhase('voting')">Voting Phase</button>
+          <button type="button" id="phaseBtnNowPlaying" class="secondary" onclick="setPhase('now_playing')">Now Playing</button>
+        </div>
       </div>
       <div class="card">
         <h2 style="margin-top:0;">Manage Suggestions</h2>
@@ -172,9 +169,10 @@
       </div>
       <div class="card">
         <h3 style="margin-top:0;">Current Month Override</h3>
-        <div style="display:flex; gap:10px; max-width:340px;">
-          <input id="overrideMonthInput" type="month" />
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <input id="overrideMonthInput" type="month" style="max-width:210px;" />
           <button type="button" class="secondary" onclick="saveMonthOverride()">Update</button>
+          <button type="button" class="success" onclick="startNextMonth()">Start Next Month (Suggestion Phase)</button>
         </div>
       </div>
       <div class="card">
@@ -237,12 +235,27 @@
     let activeTab = 'dashboard';
     let gsiReady = false;
     let steamTimer = null;
+    let steamSearchSeq = 0;
     let pendingArchiveId = '';
     let lastFetchedAt = 0;
     let inflightLoadPromise = null;
 
     const steamSearchCache = new Map();
     const steamDetailsCache = new Map();
+
+    function normalizePhaseClient_(raw) {
+      const p = String(raw || '').trim().toLowerCase();
+      if (p === 'closed') return 'now_playing';
+      if (['suggesting', 'voting', 'now_playing'].includes(p)) return p;
+      return 'suggesting';
+    }
+
+    function phaseLabel_(phase) {
+      const p = normalizePhaseClient_(phase);
+      if (p === 'voting') return 'Voting Phase';
+      if (p === 'now_playing') return 'Now Playing';
+      return 'Suggestion Phase';
+    }
 
     function getStoredIdToken_() {
       return localStorage.getItem(GSI_TOKEN_KEY) || '';
@@ -269,8 +282,8 @@
       return u.isAllowed !== false;
     }
 
-    function isVotingOpen_() {
-      return (appState && appState.phase) === 'voting';
+    function currentPhase_() {
+      return normalizePhaseClient_(appState && appState.phase);
     }
 
     function persistDashboardCache_() {
@@ -416,12 +429,13 @@
     function applyDashboardData(data) {
       appState = data;
       const u = data.user || {};
-      const votingOpen = data.phase === 'voting';
+      const phase = normalizePhaseClient_(data.phase);
+      appState.phase = phase;
 
       document.getElementById('monthChip').textContent = data.currentMonthLabel || data.currentMonth;
       const phaseChip = document.getElementById('phaseChip');
-      phaseChip.textContent = votingOpen ? 'Voting Open' : 'Voting Closed';
-      phaseChip.classList.toggle('closed', !votingOpen);
+      phaseChip.textContent = phaseLabel_(phase);
+      phaseChip.className = `month-chip phase-chip ${phase}`;
 
       document.getElementById('userLabel').textContent = u.displayName || 'Sign in required';
       document.getElementById('adminUserBadge').classList.toggle('hidden', !u.isAdmin);
@@ -435,35 +449,29 @@
         setTimeout(initGsiButton, 50);
       }
 
-      const banner = document.getElementById('allowlistBanner');
+      const canParticipate = isUserAllowedToParticipate_();
+      const canSuggest = canParticipate && (phase === 'suggesting' || Boolean(u.isAdmin));
       const submitBtn = document.getElementById('submitGameBtn');
       const submitNote = document.getElementById('submitGateNote');
 
+      submitBtn.disabled = !canSuggest;
       if (!u.isSignedIn) {
-        banner.textContent = 'Sign in with Google above to submit game suggestions and cast your monthly vote.';
-        banner.classList.remove('hidden');
-        submitBtn.disabled = true;
-        submitNote.textContent = 'Sign in required.';
-      } else if (u.allowlistEnabled && !u.isAdmin && !u.isAllowed) {
-        banner.textContent = `Your account (${u.email}) is not on the club allowlist. You can still browse nominees and history, while voting and submissions are disabled.`;
-        banner.classList.remove('hidden');
-        submitBtn.disabled = true;
+        submitNote.textContent = 'Sign in to suggest.';
+      } else if (!canParticipate) {
         submitNote.textContent = 'Not on allowlist.';
-      } else if (!votingOpen) {
-        banner.textContent = 'Voting is currently closed for this month. Nominee voting is locked until the next voting phase opens.';
-        banner.classList.remove('hidden');
-        submitBtn.disabled = true;
-        submitNote.textContent = 'Voting is closed.';
+      } else if (phase !== 'suggesting' && !u.isAdmin) {
+        submitNote.textContent = phase === 'voting' ? 'Suggestion phase closed.' : 'Now playing.';
       } else {
-        banner.classList.add('hidden');
-        submitBtn.disabled = false;
         submitNote.textContent = '';
       }
 
-      document.getElementById('adminPhaseLabel').textContent = votingOpen ? 'Voting Open' : 'Closed (Now Playing)';
+      document.getElementById('adminPhaseLabel').textContent = phaseLabel_(phase);
+      document.getElementById('phaseBtnSuggesting').classList.toggle('active-phase', phase === 'suggesting');
+      document.getElementById('phaseBtnVoting').classList.toggle('active-phase', phase === 'voting');
+      document.getElementById('phaseBtnNowPlaying').classList.toggle('active-phase', phase === 'now_playing');
+
       document.getElementById('overrideMonthInput').value = data.currentMonth || '';
-      renderNowPlaying();
-      renderVotingGrid();
+      renderDashboardSections();
       renderHistory();
       renderAdminTable();
       renderAllowedEmails(data.allowedEmails || []);
@@ -485,27 +493,39 @@
     let toastTimer;
     function toast(msg, isError) { const el = document.getElementById('toast'); el.textContent = msg; el.className = isError ? 'error' : ''; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 3200); }
 
-    function renderNowPlaying() {
-      const card = document.getElementById('nowPlayingCard'), votingSec = document.getElementById('votingSection');
-      if (appState?.phase === 'closed' && appState?.nowPlaying) {
+    function renderDashboardSections() {
+      const phase = currentPhase_();
+      const nowCard = document.getElementById('nowPlayingCard');
+      const sugCard = document.getElementById('suggestionCard');
+      const nomineesSec = document.getElementById('nomineesSection');
+
+      if (phase === 'now_playing' && appState?.nowPlaying) {
         const g = appState.nowPlaying;
-        card.classList.remove('hidden'); votingSec.classList.add('hidden');
-        card.innerHTML = `<span class="badge winner-badge">Now Playing • ${esc_(g.monthLabel)}</span><h2 style="margin:8px 0 4px;">${esc_(g.title)}</h2><div style="color:var(--muted);">${esc_(g.platforms)} • ${g.votes} votes</div>${g.notes ? `<p>${esc_(g.notes)}</p>` : ''}`;
-      } else { card.classList.add('hidden'); votingSec.classList.remove('hidden'); }
+        nowCard.classList.remove('hidden');
+        nowCard.innerHTML = `<span class="badge winner-badge">Now Playing • ${esc_(g.monthLabel)}</span><h2 style="margin:8px 0 4px;">${esc_(g.title)}</h2><div style="color:var(--muted);">${esc_(g.platforms)} • ${g.votes} votes</div>${g.notes ? `<p>${esc_(g.notes)}</p>` : ''}`;
+      } else {
+        nowCard.classList.add('hidden');
+      }
+
+      sugCard.classList.toggle('hidden', phase === 'now_playing');
+      nomineesSec.classList.toggle('hidden', phase === 'now_playing');
+      renderVotingGrid();
     }
 
     function renderVotingGrid() {
       const grid = document.getElementById('votingGrid'), items = appState?.suggestions || [];
+      const phase = currentPhase_();
       const canParticipate = isUserAllowedToParticipate_();
-      const votingOpen = isVotingOpen_();
-      const canVote = canParticipate && votingOpen;
+      const canVote = canParticipate && phase === 'voting';
 
       grid.innerHTML = items.length ? items.map(g => {
         const isVoted = appState.userVotedId === g.id;
-        const btnLabel = !appState?.user?.isSignedIn
-          ? 'Sign in to vote'
-          : (!canParticipate ? 'Not allowed' : (!votingOpen ? 'Voting Closed' : (isVoted ? 'Voted ✓' : 'Vote')));
-        return `<article class="game-card ${isVoted ? 'voted' : ''}">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms)}</div><div class="game-footer"><span><strong>${g.votes}</strong> votes</span><button type="button" class="${isVoted ? 'success' : ''}" ${!canVote ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button></div></div></article>`;
+        const btnLabel = phase === 'suggesting'
+          ? 'Voting Not Open'
+          : (!appState?.user?.isSignedIn
+            ? 'Sign in to vote'
+            : (!canParticipate ? 'Not allowed' : (isVoted ? 'Voted ✓' : 'Vote')));
+        return `<article class="game-card ${isVoted && phase === 'voting' ? 'voted' : ''}">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms)}</div><div class="game-footer"><span><strong>${g.votes}</strong> votes</span><button type="button" class="${isVoted && phase === 'voting' ? 'success' : ''}" ${!canVote ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button></div></div></article>`;
       }).join('') : '<div class="card">No suggestions yet.</div>';
     }
 
@@ -669,7 +689,7 @@
     function renderSteamResults(items) {
       const box = document.getElementById('steamResults');
       if (!items?.length) return box.classList.add('hidden');
-      box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
+      box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}', '${esc_(i.title)}', '${esc_(i.imageUrl || '')}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
       box.classList.remove('hidden');
     }
 
@@ -677,36 +697,59 @@
       clearTimeout(steamTimer);
       const box = document.getElementById('steamResults');
       const norm = val.trim().toLowerCase();
-      if (norm.length < 2) return box.classList.add('hidden');
+      if (norm.length < 2) {
+        steamSearchSeq++;
+        return box.classList.add('hidden');
+      }
       if (steamSearchCache.has(norm)) {
+        steamSearchSeq++;
         renderSteamResults(steamSearchCache.get(norm));
         return;
       }
+      const seq = ++steamSearchSeq;
       steamTimer = setTimeout(async () => {
         try {
           const items = await apiCall('steamSearch', { query: val.trim() });
+          if (seq !== steamSearchSeq) return;
           steamSearchCache.set(norm, items || []);
           renderSteamResults(items);
         } catch (err) {
+          if (seq !== steamSearchSeq) return;
           toast('Steam search failed: ' + err.message, true);
         }
-      }, 280);
+      }, 320);
     }
 
-    async function pickSteamGame(appId) {
+    async function pickSteamGame(appId, fallbackTitle = '', fallbackImage = '') {
       document.getElementById('steamResults').classList.add('hidden');
+      if (fallbackTitle && !fTitle.value.trim()) fTitle.value = fallbackTitle;
+      if (fallbackImage && !fImage.value.trim()) fImage.value = fallbackImage;
+      if (appId) fStore.value = 'https://store.steampowered.com/app/' + appId;
+
       let d = steamDetailsCache.get(appId);
       if (!d) {
-        d = await apiCall('steamDetails', { appId });
-        steamDetailsCache.set(appId, d);
+        try {
+          d = await apiCall('steamDetails', { appId });
+          steamDetailsCache.set(appId, d);
+        } catch (err) {
+          toast('Steam details unavailable: ' + err.message, true);
+          return;
+        }
       }
-      fTitle.value = d.title || ''; fPlatforms.value = d.platforms || ''; fImage.value = d.imageUrl || '';
-      fStore.value = d.storeUrl || ''; fTrailer.value = d.trailerUrl || ''; fScreenshots.value = (d.screenshots || []).join(', ');
+      fTitle.value = d.title || fTitle.value;
+      fPlatforms.value = d.platforms || '';
+      fImage.value = d.imageUrl || fImage.value;
+      fStore.value = d.storeUrl || fStore.value;
+      fTrailer.value = d.trailerUrl || '';
+      fScreenshots.value = (d.screenshots || []).join(', ');
     }
 
     async function submitGame(btn) {
-      if (!isVotingOpen_()) return toast('Voting is currently closed.', true);
+      const phase = currentPhase_();
+      const isAdmin = Boolean(appState?.user?.isAdmin);
       if (!isUserAllowedToParticipate_()) return toast('You are not authorized to submit suggestions.', true);
+      if (phase !== 'suggesting' && !isAdmin) return toast('Suggestions are only open during the Suggestion Phase.', true);
+
       const game = { title: fTitle.value.trim(), platforms: fPlatforms.value.trim(), imageUrl: fImage.value.trim(), storeUrl: fStore.value.trim(), trailerUrl: fTrailer.value.trim(), screenshots: fScreenshots.value.trim(), notes: fNotes.value.trim() };
       if (!game.title) return toast('Enter a game title.', true);
       btn.disabled = true;
@@ -745,7 +788,7 @@
     }
 
     async function vote(id) {
-      if (!isVotingOpen_()) return toast('Voting is currently closed.', true);
+      if (currentPhase_() !== 'voting') return toast('Voting is only open during the Voting Phase.', true);
       if (!isUserAllowedToParticipate_()) return toast('You are not authorized to vote.', true);
       if (!appState) return;
 
@@ -780,14 +823,15 @@
       }
     }
 
-    async function togglePhase(phase) {
-      await apiCall('updatePhase', { phase });
+    async function setPhase(phase) {
+      const normalized = normalizePhaseClient_(phase);
+      await apiCall('updatePhase', { phase: normalized });
       if (appState) {
-        appState.phase = phase;
+        appState.phase = normalized;
         applyDashboardData(appState);
         persistDashboardCache_();
       }
-      toast('Phase updated.');
+      toast(`Switched to ${phaseLabel_(normalized)}.`);
     }
 
     async function saveMonthOverride() {
@@ -796,6 +840,27 @@
       await apiCall('updateMonth', { month });
       toast('Month updated.');
       await loadData({ force: true });
+    }
+
+    async function startNextMonth() {
+      if (!confirm('Advance to next month and open the Suggestion Phase?')) return;
+      setLoadingBar(true);
+      try {
+        const res = await apiCall('startNextMonth');
+        if (appState && res?.currentMonth) {
+          appState.currentMonth = res.currentMonth;
+          appState.currentMonthLabel = formatMonthReadableClient_(res.currentMonth);
+          appState.phase = 'suggesting';
+          appState.userVotedId = '';
+        }
+        toast(`Started ${formatMonthReadableClient_(res?.currentMonth || '')} — Suggestion Phase open!`);
+        switchTab('dashboard');
+        await loadData({ force: true });
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        setLoadingBar(false);
+      }
     }
 
     async function removeSuggestion(id) {
@@ -822,7 +887,7 @@
       if (appState && res?.nextMonth) {
         appState.currentMonth = res.nextMonth;
         appState.currentMonthLabel = formatMonthReadableClient_(res.nextMonth);
-        appState.phase = 'closed';
+        appState.phase = 'now_playing';
       }
       switchTab('dashboard');
       await loadData({ force: true });
