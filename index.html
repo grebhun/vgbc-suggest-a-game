@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Video Game Club Hub</title>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
@@ -13,6 +13,7 @@
     }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; }
+    body.modal-open { overflow: hidden; }
     .hidden { display: none !important; }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
@@ -35,34 +36,51 @@
     .admin-badge { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
     .winner-badge { background: rgba(34, 197, 94, 0.2); color: var(--success); }
     .mobile-tabs { display: none; border-top: 1px solid var(--border); padding: 8px 12px; gap: 6px; background: var(--bg); }
-    @media (max-width: 720px) { .desktop-tabs { display: none; } .mobile-tabs { display: flex; } .mobile-tabs .tab-btn { flex: 1; } }
     main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 12px; }
     .section-head h2 { margin: 0; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
     button { background: var(--accent-dark); color: #fff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
     button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
     button.success { background: var(--success); color: #052e16; }
     button.danger { background: var(--danger); color: #fff; }
-    button.active-phase { outline: 2px solid var(--accent); }
     input, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.9rem; font-family: inherit; }
     label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
     .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
     .game-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
     .game-card.voted { border-color: var(--success); box-shadow: 0 0 0 1px var(--success); }
-    .game-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #020617; }
+    .game-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #020617; display: block; }
     .game-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .game-links { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.82rem; }
+    .game-notes { color: #cbd5e1; font-size: 0.84rem; margin: 0; }
+    .shot-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+    .shot-strip img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); flex-shrink: 0; cursor: pointer; }
+    .shot-strip.large img { width: 160px; height: 90px; }
+    .img-fallback-hidden { display: none !important; }
+    .shot-thumb-wrap { position: relative; flex-shrink: 0; }
+    .shot-broken-note {
+      display: none; align-items: center; justify-content: center;
+      width: 96px; height: 54px; border-radius: 6px; border: 1px dashed var(--border);
+      background: var(--bg); color: var(--muted); font-size: 0.7rem; padding: 4px; text-align: center;
+    }
+    .shot-strip.large .shot-broken-note { width: 160px; height: 90px; }
+    .shot-thumb-wrap.is-broken img { display: none; }
+    .shot-thumb-wrap.is-broken .shot-broken-note { display: flex; }
     .game-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid var(--border); }
+    .now-playing-card { padding: 0; overflow: hidden; }
+    .now-playing-hero { width: 100%; max-height: 360px; object-fit: cover; display: block; background: #020617; }
+    .now-playing-body { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
     .search-wrap { position: relative; }
-    .search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 50; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; max-height: 260px; overflow-y: auto; }
+    .search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 50; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; margin-top: 4px; max-height: 260px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
     .search-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; }
     .search-item:hover { background: rgba(56, 189, 248, 0.14); }
     .search-item img { width: 56px; height: 26px; object-fit: cover; border-radius: 4px; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     .sub-muted { display: block; color: var(--muted); font-size: 0.76rem; }
+    .row-actions { display: inline-flex; align-items: center; gap: 6px; }
     .menu-wrap { position: relative; display: inline-block; }
     .menu-btn { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); padding: 4px 10px; border-radius: 8px; cursor: pointer; font-weight: 700; line-height: 1.2; }
     .menu-dropdown { position: absolute; right: 0; top: calc(100% + 4px); min-width: 210px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 6px; z-index: 300; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); }
@@ -70,10 +88,42 @@
     .menu-item:hover { background: rgba(56, 189, 248, 0.14); }
     .menu-item.danger { color: #fecaca; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); display: flex; align-items: center; justify-content: center; z-index: 500; padding: 16px; }
-    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 520px; padding: 20px; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); width: 100%; max-width: 520px; padding: 20px; max-height: 90dvh; overflow-y: auto; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border); padding: 10px 18px; border-radius: 999px; font-size: 0.88rem; z-index: 900; }
+    .lightbox-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.92); display: flex; align-items: center; justify-content: center; z-index: 1200; padding: 16px; touch-action: pan-y; }
+    .lightbox-content { position: relative; max-width: 92vw; max-height: 88vh; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .lightbox-img { max-width: 92vw; max-height: 76vh; object-fit: contain; border-radius: 10px; border: 1px solid var(--border); background: #020617; user-select: none; -webkit-user-drag: none; }
+    .lightbox-bar { display: flex; align-items: center; gap: 12px; color: var(--text); font-size: 0.88rem; flex-wrap: wrap; justify-content: center; }
+    .lightbox-swipe-hint { display: none; color: var(--muted); font-size: 0.78rem; }
+    .lightbox-nav { position: fixed; top: 50%; transform: translateY(-50%); background: rgba(30, 41, 59, 0.85); color: var(--text); border: 1px solid var(--border); width: 42px; height: 42px; border-radius: 999px; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; padding: 0; }
+    .lightbox-prev { left: 16px; }
+    .lightbox-next { right: 16px; }
+    .lightbox-close { position: fixed; top: max(16px, env(safe-area-inset-top, 0px)); right: 16px; background: rgba(30, 41, 59, 0.85); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; font-size: 0.85rem; }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface-2); border: 1px solid var(--border); padding: 10px 18px; border-radius: 999px; font-size: 0.88rem; z-index: 1300; }
     #toast.error { border-color: var(--danger); color: #fecaca; }
+
+    @media (max-width: 720px) {
+      .desktop-tabs { display: none; }
+      .mobile-tabs { display: flex; }
+      .mobile-tabs .tab-btn { flex: 1; }
+      body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+      .site-header { padding-top: env(safe-area-inset-top, 0px); }
+      input, textarea { font-size: 16px; }
+      .user-pill-text { max-width: 140px; }
+      .search-results { max-height: 45vh; overscroll-behavior: contain; }
+      .lightbox-backdrop {
+        min-height: 100dvh;
+        padding: max(16px, env(safe-area-inset-top, 0px)) 12px max(16px, env(safe-area-inset-bottom, 0px));
+      }
+      .lightbox-nav { display: none; }
+      .lightbox-img { max-width: 96vw; max-height: 78vh; }
+      .lightbox-swipe-hint.show { display: inline; }
+      #toast {
+        bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+        max-width: calc(100vw - 24px);
+        text-align: center;
+      }
+    }
   </style>
 </head>
 <body>
@@ -111,11 +161,11 @@
 
   <main>
     <section id="tab-dashboard">
-      <div id="nowPlayingCard" class="card hidden"></div>
+      <div id="nowPlayingCard" class="card now-playing-card hidden"></div>
 
       <div id="suggestionCard" class="card">
         <h2 style="margin-top:0;">Suggest a Game</h2>
-        <div class="search-wrap" style="margin-bottom:12px;">
+        <div class="search-wrap" id="steamSearchWrap" style="margin-bottom:12px;">
           <label for="steamInput">Search Steam Store (optional auto-fill)</label>
           <input id="steamInput" type="text" placeholder="Type a game title..." oninput="onSteamSearch(this.value)" autocomplete="off" />
           <div id="steamResults" class="search-results hidden"></div>
@@ -151,16 +201,16 @@
     <section id="tab-admin" class="hidden">
       <div class="card">
         <h2 style="margin-top:0;">Phase Control</h2>
-        <p style="color:var(--muted);">Phase: <strong id="adminPhaseLabel">...</strong></p>
+        <p style="color:var(--muted);">Current Phase: <strong id="adminPhaseLabel">...</strong></p>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" id="phaseBtnSuggesting" onclick="setPhase('suggesting')">Suggestion Phase</button>
-          <button type="button" id="phaseBtnVoting" class="secondary" onclick="setPhase('voting')">Voting Phase</button>
-          <button type="button" id="phaseBtnNowPlaying" class="secondary" onclick="setPhase('now_playing')">Now Playing</button>
+          <button type="button" id="phaseBtnVoting" onclick="setPhase('voting')">Voting Phase</button>
+          <button type="button" id="phaseBtnNowPlaying" onclick="setPhase('now_playing')">Now Playing</button>
         </div>
       </div>
       <div class="card">
         <h2 style="margin-top:0;">Manage Suggestions</h2>
-        <div style="overflow-x:auto;">
+        <div style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
           <table>
             <thead><tr><th>Game</th><th>Requested By</th><th>Votes</th><th>Actions</th></tr></thead>
             <tbody id="adminSuggestionsBody"></tbody>
@@ -220,12 +270,26 @@
     </div>
   </div>
 
+  <div id="lightboxModal" class="lightbox-backdrop hidden" onclick="onLightboxBackdropClick(event)">
+    <button type="button" class="lightbox-close" onclick="closeLightbox()" aria-label="Close preview">✕ Close</button>
+    <button type="button" id="lightboxPrev" class="lightbox-nav lightbox-prev" onclick="stepLightbox(-1)" aria-label="Previous screenshot">‹</button>
+    <div class="lightbox-content">
+      <img id="lightboxImg" class="lightbox-img" src="" alt="Screenshot preview" onerror="onLightboxImageError_(this)" />
+      <div class="lightbox-bar">
+        <span id="lightboxTitle" style="font-weight:600;"></span>
+        <span id="lightboxCounter" style="color:var(--muted);"></span>
+        <span id="lightboxSwipeHint" class="lightbox-swipe-hint">• Swipe ← →</span>
+      </div>
+    </div>
+    <button type="button" id="lightboxNext" class="lightbox-nav lightbox-next" onclick="stepLightbox(1)" aria-label="Next screenshot">›</button>
+  </div>
+
   <div id="toast" class="hidden"></div>
 
   <script>
     // Replace these two values before publishing to GitHub Pages:
-    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbxZPwCc1i1CJU7ILQAJ4dbUIO35w_zRlL3Ds7A1awTZy-FwBWvNUdg7tV1cwpDdlG_O/exec';
-    const GOOGLE_OAUTH_CLIENT_ID = '136374376386-9kt9isv7s1ghjatr15jhh3k1mf3bqd0o.apps.googleusercontent.com';
+    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+    const GOOGLE_OAUTH_CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
 
     const CACHE_KEY = 'gameClubDashboardCache';
     const GSI_TOKEN_KEY = 'gameClubGsiIdToken';
@@ -242,6 +306,7 @@
 
     const steamSearchCache = new Map();
     const steamDetailsCache = new Map();
+    const lightboxState = { images: [], index: 0, title: '', failedUrls: new Set() };
 
     function normalizePhaseClient_(raw) {
       const p = String(raw || '').trim().toLowerCase();
@@ -459,16 +524,14 @@
         submitNote.textContent = 'Sign in to suggest.';
       } else if (!canParticipate) {
         submitNote.textContent = 'Not on allowlist.';
-      } else if (phase !== 'suggesting' && !u.isAdmin) {
-        submitNote.textContent = phase === 'voting' ? 'Suggestion phase closed.' : 'Now playing.';
       } else {
         submitNote.textContent = '';
       }
 
       document.getElementById('adminPhaseLabel').textContent = phaseLabel_(phase);
-      document.getElementById('phaseBtnSuggesting').classList.toggle('active-phase', phase === 'suggesting');
-      document.getElementById('phaseBtnVoting').classList.toggle('active-phase', phase === 'voting');
-      document.getElementById('phaseBtnNowPlaying').classList.toggle('active-phase', phase === 'now_playing');
+      document.getElementById('phaseBtnSuggesting').disabled = phase === 'suggesting';
+      document.getElementById('phaseBtnVoting').disabled = phase === 'voting';
+      document.getElementById('phaseBtnNowPlaying').disabled = phase === 'now_playing';
 
       document.getElementById('overrideMonthInput').value = data.currentMonth || '';
       renderDashboardSections();
@@ -493,6 +556,156 @@
     let toastTimer;
     function toast(msg, isError) { const el = document.getElementById('toast'); el.textContent = msg; el.className = isError ? 'error' : ''; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.add('hidden'), 3200); }
 
+    function syncModalScrollLock_() {
+      const anyOpen = ['archiveModal', 'editModal', 'lightboxModal'].some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.classList.contains('hidden');
+      });
+      document.body.classList.toggle('modal-open', anyOpen);
+    }
+
+    function onCoverImageError_(img) {
+      if (img) img.classList.add('img-fallback-hidden');
+    }
+
+    function onShotImageError_(img) {
+      if (!img) return;
+      const wrap = img.closest('.shot-thumb-wrap');
+      if (wrap) wrap.classList.add('is-broken');
+      else img.classList.add('img-fallback-hidden');
+    }
+
+    function syncFailedUrlToCardStrips_(failedUrl) {
+      if (!failedUrl) return;
+      document.querySelectorAll('.shot-thumb-wrap img').forEach((img) => {
+        const src = img.getAttribute('src') || img.currentSrc || '';
+        if (src === failedUrl) onShotImageError_(img);
+      });
+    }
+
+    function renderGameLinks_(g) {
+      const links = [];
+      if (g.storeUrl) links.push(`<a href="${esc_(g.storeUrl)}" target="_blank" rel="noopener">Steam Store ↗</a>`);
+      if (g.trailerUrl) links.push(`<a href="${esc_(g.trailerUrl)}" target="_blank" rel="noopener">Trailer ↗</a>`);
+      return links.length ? `<div class="game-links">${links.join('')}</div>` : '';
+    }
+
+    function renderShots_(screenshots, large = false, gameTitle = '') {
+      const list = Array.isArray(screenshots) ? screenshots.filter(Boolean) : [];
+      if (!list.length) return '';
+      const safeList = JSON.stringify(list).replace(/"/g, '&quot;');
+      const safeTitle = esc_(gameTitle || '');
+      return `<div class="shot-strip ${large ? 'large' : ''}">${list.map((u, idx) => {
+        const brokenClass = lightboxState.failedUrls.has(u) ? ' is-broken' : '';
+        return `
+          <div class="shot-thumb-wrap${brokenClass}">
+            <img src="${esc_(u)}" alt="Screenshot ${idx + 1}" loading="lazy" onclick="openLightbox(${safeList}, ${idx}, '${safeTitle}')" onerror="onShotImageError_(this)" />
+            <span class="shot-broken-note">Unavailable</span>
+          </div>`;
+      }).join('')}</div>`;
+    }
+
+    function getAvailableLightboxImages_() {
+      return (lightboxState.images || []).filter(url => url && !lightboxState.failedUrls.has(url));
+    }
+
+    function openLightbox(images, startIndex = 0, title = '') {
+      const list = Array.isArray(images) ? images.filter(Boolean) : [];
+      if (!list.length) return;
+      lightboxState.images = list;
+      lightboxState.title = title || '';
+      const available = getAvailableLightboxImages_();
+      if (!available.length) return toast('All screenshots for this game are unavailable.', true);
+      const requestedUrl = list[Math.max(0, Math.min(startIndex, list.length - 1))];
+      const availIdx = available.indexOf(requestedUrl);
+      lightboxState.index = availIdx >= 0 ? availIdx : 0;
+      updateLightboxView_();
+      document.getElementById('lightboxModal').classList.remove('hidden');
+      syncModalScrollLock_();
+    }
+
+    function updateLightboxView_() {
+      const available = getAvailableLightboxImages_();
+      if (!available.length) {
+        closeLightbox();
+        toast('No working screenshots left to preview.', true);
+        return;
+      }
+      lightboxState.index = ((lightboxState.index % available.length) + available.length) % available.length;
+      const total = available.length;
+      const idx = lightboxState.index;
+      document.getElementById('lightboxImg').src = available[idx];
+      document.getElementById('lightboxTitle').textContent = lightboxState.title;
+      document.getElementById('lightboxCounter').textContent = `${idx + 1} / ${total}`;
+      const multi = total > 1;
+      document.getElementById('lightboxPrev').classList.toggle('hidden', !multi);
+      document.getElementById('lightboxNext').classList.toggle('hidden', !multi);
+      document.getElementById('lightboxSwipeHint')?.classList.toggle('show', multi);
+    }
+
+    function stepLightbox(delta) {
+      const available = getAvailableLightboxImages_();
+      if (available.length < 2) return;
+      lightboxState.index = (lightboxState.index + delta + available.length) % available.length;
+      updateLightboxView_();
+    }
+
+    function onLightboxImageError_(img) {
+      const failedUrl = (img && img.currentSrc) || (img && img.getAttribute('src')) || '';
+      if (failedUrl) {
+        lightboxState.failedUrls.add(failedUrl);
+        syncFailedUrlToCardStrips_(failedUrl);
+      }
+      const available = getAvailableLightboxImages_();
+      if (available.length > 0) {
+        toast('Screenshot unavailable; skipped.', true);
+        updateLightboxView_();
+      } else {
+        closeLightbox();
+        toast('All screenshots for this game are unavailable.', true);
+      }
+    }
+
+    function closeLightbox() {
+      document.getElementById('lightboxModal').classList.add('hidden');
+      document.getElementById('lightboxImg').src = '';
+      syncModalScrollLock_();
+    }
+
+    function onLightboxBackdropClick(event) {
+      if (event.target.id === 'lightboxModal') closeLightbox();
+    }
+
+    document.addEventListener('keydown', (event) => {
+      const modal = document.getElementById('lightboxModal');
+      if (!modal || modal.classList.contains('hidden')) return;
+      if (event.key === 'Escape') closeLightbox();
+      else if (event.key === 'ArrowRight') stepLightbox(1);
+      else if (event.key === 'ArrowLeft') stepLightbox(-1);
+    });
+
+    let lightboxTouchStartX = 0;
+    let lightboxTouchEndX = 0;
+    const LIGHTBOX_SWIPE_THRESHOLD = 45;
+    const lightboxEl = document.getElementById('lightboxModal');
+    if (lightboxEl) {
+      lightboxEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        lightboxTouchStartX = e.touches[0].clientX;
+        lightboxTouchEndX = lightboxTouchStartX;
+      }, { passive: true });
+      lightboxEl.addEventListener('touchmove', (e) => {
+        if (e.touches.length !== 1) return;
+        lightboxTouchEndX = e.touches[0].clientX;
+      }, { passive: true });
+      lightboxEl.addEventListener('touchend', () => {
+        const deltaX = lightboxTouchEndX - lightboxTouchStartX;
+        if (Math.abs(deltaX) < LIGHTBOX_SWIPE_THRESHOLD) return;
+        if (deltaX < 0) stepLightbox(1);
+        else stepLightbox(-1);
+      }, { passive: true });
+    }
+
     function renderDashboardSections() {
       const phase = currentPhase_();
       const nowCard = document.getElementById('nowPlayingCard');
@@ -501,13 +714,25 @@
 
       if (phase === 'now_playing' && appState?.nowPlaying) {
         const g = appState.nowPlaying;
+        const heroShots = [g.imageUrl, ...(Array.isArray(g.screenshots) ? g.screenshots : [])].filter(Boolean);
+        const safeHeroShots = JSON.stringify(heroShots).replace(/"/g, '&quot;');
+        const safeTitle = esc_(g.title || '');
         nowCard.classList.remove('hidden');
-        nowCard.innerHTML = `<span class="badge winner-badge">Now Playing • ${esc_(g.monthLabel)}</span><h2 style="margin:8px 0 4px;">${esc_(g.title)}</h2><div style="color:var(--muted);">${esc_(g.platforms)} • ${g.votes} votes</div>${g.notes ? `<p>${esc_(g.notes)}</p>` : ''}`;
+        nowCard.innerHTML = `
+          ${g.imageUrl ? `<img class="now-playing-hero" style="cursor:pointer;" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" onclick="openLightbox(${safeHeroShots}, 0, '${safeTitle}')" onerror="onCoverImageError_(this)" />` : ''}
+          <div class="now-playing-body">
+            <div><span class="badge winner-badge">Now Playing • ${esc_(g.monthLabel)}</span></div>
+            <h2 style="margin:0;">${esc_(g.title)}</h2>
+            <div style="color:var(--muted); font-size:0.9rem;">${esc_(g.platforms || 'PC')} • ${g.votes || 0} votes</div>
+            ${g.notes ? `<p class="game-notes">${esc_(g.notes)}</p>` : ''}
+            ${renderGameLinks_(g)}
+            ${renderShots_(g.screenshots, true, g.title)}
+          </div>`;
       } else {
         nowCard.classList.add('hidden');
       }
 
-      sugCard.classList.toggle('hidden', phase === 'now_playing');
+      sugCard.classList.toggle('hidden', phase !== 'suggesting');
       nomineesSec.classList.toggle('hidden', phase === 'now_playing');
       renderVotingGrid();
     }
@@ -525,13 +750,38 @@
           : (!appState?.user?.isSignedIn
             ? 'Sign in to vote'
             : (!canParticipate ? 'Not allowed' : (isVoted ? 'Voted ✓' : 'Vote')));
-        return `<article class="game-card ${isVoted && phase === 'voting' ? 'voted' : ''}">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms)}</div><div class="game-footer"><span><strong>${g.votes}</strong> votes</span><button type="button" class="${isVoted && phase === 'voting' ? 'success' : ''}" ${!canVote ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button></div></div></article>`;
+        return `
+          <article class="game-card ${isVoted && phase === 'voting' ? 'voted' : ''}">
+            ${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" loading="lazy" onerror="onCoverImageError_(this)" />` : ''}
+            <div class="game-body">
+              <strong>${esc_(g.title)}</strong>
+              <div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms || 'PC')}</div>
+              ${g.notes ? `<p class="game-notes">${esc_(g.notes)}</p>` : ''}
+              ${renderGameLinks_(g)}
+              ${renderShots_(g.screenshots, false, g.title)}
+              <div class="game-footer">
+                <span><strong>${g.votes}</strong> votes</span>
+                <button type="button" class="${isVoted && phase === 'voting' ? 'success' : ''}" ${!canVote ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button>
+              </div>
+            </div>
+          </article>`;
       }).join('') : '<div class="card">No suggestions yet.</div>';
     }
 
     function renderHistory() {
       const grid = document.getElementById('historyGrid'), items = appState?.history || [];
-      grid.innerHTML = items.length ? items.map(g => `<article class="game-card">${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" />` : ''}<div class="game-body"><span class="badge winner-badge">${esc_(g.monthLabel)}</span><strong>${esc_(g.title)}</strong><div style="color:var(--muted);font-size:0.8rem;">${g.votes} votes</div></div></article>`).join('') : '<div class="card">No archived games yet.</div>';
+      grid.innerHTML = items.length ? items.map(g => `
+        <article class="game-card">
+          ${g.imageUrl ? `<img class="game-cover" src="${esc_(g.imageUrl)}" alt="${esc_(g.title)}" loading="lazy" onerror="onCoverImageError_(this)" />` : ''}
+          <div class="game-body">
+            <span class="badge winner-badge">${esc_(g.monthLabel)}</span>
+            <strong>${esc_(g.title)}</strong>
+            <div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms || 'PC')} • ${g.votes} votes</div>
+            ${g.notes ? `<p class="game-notes">${esc_(g.notes)}</p>` : ''}
+            ${renderGameLinks_(g)}
+            ${renderShots_(g.screenshots, false, g.title)}
+          </div>
+        </article>`).join('') : '<div class="card">No archived games yet.</div>';
     }
 
     function formatSubmitterName_(g) {
@@ -562,12 +812,15 @@
             </td>
             <td>${g.votes}</td>
             <td>
-              <div class="menu-wrap">
-                <button type="button" class="menu-btn" aria-label="Actions for ${esc_(g.title)}" onclick="toggleRowMenu(event, '${esc_(g.id)}')">⋮</button>
-                <div id="menu-${esc_(g.id)}" class="menu-dropdown hidden">
-                  <button type="button" class="menu-item" onclick="openEditModal('${esc_(g.id)}')">Edit details</button>
-                  <button type="button" class="menu-item" onclick="openArchiveModal('${esc_(g.id)}')">Select as winner & archive</button>
-                  <button type="button" class="menu-item danger" onclick="removeSuggestion('${esc_(g.id)}')">Delete suggestion</button>
+              <div class="row-actions">
+                ${isLeader ? `<button type="button" class="success" style="padding:4px 10px; font-size:0.8rem;" onclick="openArchiveModal('${esc_(g.id)}')">Winner</button>` : ''}
+                <div class="menu-wrap">
+                  <button type="button" class="menu-btn" aria-label="Actions for ${esc_(g.title)}" onclick="toggleRowMenu(event, '${esc_(g.id)}')">⋮</button>
+                  <div id="menu-${esc_(g.id)}" class="menu-dropdown hidden">
+                    <button type="button" class="menu-item" onclick="openEditModal('${esc_(g.id)}')">Edit details</button>
+                    <button type="button" class="menu-item" onclick="openArchiveModal('${esc_(g.id)}')">Select as winner & archive</button>
+                    <button type="button" class="menu-item danger" onclick="removeSuggestion('${esc_(g.id)}')">Delete suggestion</button>
+                  </div>
                 </div>
               </div>
             </td>
@@ -587,7 +840,13 @@
       if (target && !wasOpen) target.classList.remove('hidden');
     }
 
-    document.addEventListener('click', closeAllRowMenus_);
+    document.addEventListener('click', (event) => {
+      closeAllRowMenus_();
+      const searchWrap = document.getElementById('steamSearchWrap');
+      if (searchWrap && !searchWrap.contains(event.target)) {
+        document.getElementById('steamResults')?.classList.add('hidden');
+      }
+    });
 
     function openEditModal(id) {
       closeAllRowMenus_();
@@ -602,6 +861,7 @@
       eScreenshots.value = (g.screenshots || []).join(', ');
       eNotes.value = g.notes || '';
       editModal.classList.remove('hidden');
+      syncModalScrollLock_();
     }
 
     async function saveEditedSuggestion() {
@@ -616,25 +876,33 @@
         notes: eNotes.value.trim()
       };
       if (!updated.title) return toast('Title is required.', true);
-      setLoadingBar(true);
+
+      const target = (appState?.suggestions || []).find(s => String(s.id) === String(updated.id));
+      const snapshot = target ? { ...target } : null;
+
+      if (target) {
+        Object.assign(target, updated, {
+          screenshots: updated.screenshots ? updated.screenshots.split(',').map(s => s.trim()).filter(Boolean) : []
+        });
+        sortSuggestionsInPlace_();
+        renderVotingGrid();
+        renderAdminTable();
+        persistDashboardCache_();
+      }
+      closeModal('editModal');
+
       try {
         await apiCall('editSuggestion', { suggestion: updated });
-        const target = (appState?.suggestions || []).find(s => String(s.id) === String(updated.id));
-        if (target) {
-          Object.assign(target, updated, {
-            screenshots: updated.screenshots ? updated.screenshots.split(',').map(s => s.trim()).filter(Boolean) : []
-          });
+        toast('Suggestion updated.');
+      } catch (err) {
+        if (target && snapshot) {
+          Object.assign(target, snapshot);
           sortSuggestionsInPlace_();
           renderVotingGrid();
           renderAdminTable();
           persistDashboardCache_();
         }
-        closeModal('editModal');
-        toast('Suggestion updated.');
-      } catch (err) {
         toast(err.message, true);
-      } finally {
-        setLoadingBar(false);
       }
     }
 
@@ -656,10 +924,17 @@
       const input = document.getElementById('allowedEmailInput');
       const email = input.value.trim().toLowerCase();
       if (!email) return toast('Enter an email address.', true);
-      setLoadingBar(true);
+
+      const prev = [...(appState?.allowedEmails || [])];
+      if (!prev.includes(email)) {
+        appState.allowedEmails = [...prev, email];
+        renderAllowedEmails(appState.allowedEmails);
+        persistDashboardCache_();
+      }
+      input.value = '';
+
       try {
         const res = await apiCall('addAllowedEmail', { email });
-        input.value = '';
         if (appState && Array.isArray(res?.allowedEmails)) {
           appState.allowedEmails = res.allowedEmails;
           renderAllowedEmails(appState.allowedEmails);
@@ -667,12 +942,22 @@
         }
         toast('Added to allowlist.');
       } catch (err) {
+        if (appState) {
+          appState.allowedEmails = prev;
+          renderAllowedEmails(prev);
+          persistDashboardCache_();
+        }
         toast(err.message, true);
-      } finally { setLoadingBar(false); }
+      }
     }
 
     async function removeAllowedEmail(email) {
-      setLoadingBar(true);
+      const prev = [...(appState?.allowedEmails || [])];
+      if (appState) {
+        appState.allowedEmails = prev.filter(e => e !== email);
+        renderAllowedEmails(appState.allowedEmails);
+        persistDashboardCache_();
+      }
       try {
         const res = await apiCall('removeAllowedEmail', { email });
         if (appState && Array.isArray(res?.allowedEmails)) {
@@ -682,14 +967,19 @@
         }
         toast('Removed from allowlist.');
       } catch (err) {
+        if (appState) {
+          appState.allowedEmails = prev;
+          renderAllowedEmails(prev);
+          persistDashboardCache_();
+        }
         toast(err.message, true);
-      } finally { setLoadingBar(false); }
+      }
     }
 
     function renderSteamResults(items) {
       const box = document.getElementById('steamResults');
       if (!items?.length) return box.classList.add('hidden');
-      box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}', '${esc_(i.title)}', '${esc_(i.imageUrl || '')}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
+      box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}', '${esc_(i.title)}', '${esc_(i.imageUrl || '')}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" onerror="onCoverImageError_(this)" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
       box.classList.remove('hidden');
     }
 
@@ -752,36 +1042,56 @@
 
       const game = { title: fTitle.value.trim(), platforms: fPlatforms.value.trim(), imageUrl: fImage.value.trim(), storeUrl: fStore.value.trim(), trailerUrl: fTrailer.value.trim(), screenshots: fScreenshots.value.trim(), notes: fNotes.value.trim() };
       if (!game.title) return toast('Enter a game title.', true);
+
+      const tempId = 'temp_' + Date.now();
+      const newEntry = {
+        id: tempId,
+        month: appState?.currentMonth || '',
+        submittedBy: appState?.user?.email || '',
+        submittedByName: appState?.user?.name || appState?.user?.email || '',
+        title: game.title,
+        imageUrl: game.imageUrl,
+        platforms: game.platforms,
+        storeUrl: game.storeUrl,
+        trailerUrl: game.trailerUrl,
+        notes: game.notes,
+        status: 'active',
+        screenshots: game.screenshots ? game.screenshots.split(',').map(s => s.trim()).filter(Boolean) : [],
+        votes: 0
+      };
+
+      ['steamInput','fTitle','fPlatforms','fImage','fStore','fTrailer','fScreenshots','fNotes'].forEach(id => document.getElementById(id).value = '');
+      if (appState) {
+        appState.suggestions = appState.suggestions || [];
+        appState.suggestions.push(newEntry);
+        sortSuggestionsInPlace_();
+        renderVotingGrid();
+        renderAdminTable();
+        persistDashboardCache_();
+      }
       btn.disabled = true;
+
       try {
         const res = await apiCall('submitSuggestion', { game });
-        toast('Suggestion submitted!');
-        ['steamInput','fTitle','fPlatforms','fImage','fStore','fTrailer','fScreenshots','fNotes'].forEach(id => document.getElementById(id).value = '');
         if (appState) {
-          appState.suggestions = appState.suggestions || [];
-          appState.suggestions.push({
-            id: res?.id || String(Date.now()),
-            month: appState.currentMonth || '',
-            submittedBy: res?.submittedBy || appState.user?.email || '',
-            submittedByName: res?.submittedByName || appState.user?.name || appState.user?.email || '',
-            title: game.title,
-            imageUrl: game.imageUrl,
-            platforms: game.platforms,
-            storeUrl: game.storeUrl,
-            trailerUrl: game.trailerUrl,
-            notes: game.notes,
-            status: 'active',
-            screenshots: game.screenshots ? game.screenshots.split(',').map(s => s.trim()).filter(Boolean) : [],
-            votes: 0
-          });
-          sortSuggestionsInPlace_();
+          const target = appState.suggestions.find(s => s.id === tempId);
+          if (target) {
+            target.id = res?.id || tempId;
+            target.submittedBy = res?.submittedBy || target.submittedBy;
+            target.submittedByName = res?.submittedByName || target.submittedByName;
+          }
           renderVotingGrid();
           renderAdminTable();
           persistDashboardCache_();
-        } else {
-          await loadData({ force: true });
         }
+        toast('Suggestion submitted!');
       } catch (err) {
+        if (appState) {
+          appState.suggestions = appState.suggestions.filter(s => s.id !== tempId);
+          renderVotingGrid();
+          renderAdminTable();
+          persistDashboardCache_();
+        }
         if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
         toast(err.message, true);
       } finally { btn.disabled = false; }
@@ -825,26 +1135,57 @@
 
     async function setPhase(phase) {
       const normalized = normalizePhaseClient_(phase);
-      await apiCall('updatePhase', { phase: normalized });
+      const prevPhase = currentPhase_();
+      if (normalized === prevPhase) return;
+
       if (appState) {
         appState.phase = normalized;
         applyDashboardData(appState);
         persistDashboardCache_();
       }
-      toast(`Switched to ${phaseLabel_(normalized)}.`);
+
+      try {
+        await apiCall('updatePhase', { phase: normalized });
+        toast(`Switched to ${phaseLabel_(normalized)}.`);
+      } catch (err) {
+        if (appState) {
+          appState.phase = prevPhase;
+          applyDashboardData(appState);
+          persistDashboardCache_();
+        }
+        toast(err.message, true);
+      }
     }
 
     async function saveMonthOverride() {
       const month = overrideMonthInput.value;
       if (!month) return toast('Pick a month first.', true);
-      await apiCall('updateMonth', { month });
-      toast('Month updated.');
-      await loadData({ force: true });
+      const prevMonth = appState?.currentMonth || '';
+      const prevLabel = appState?.currentMonthLabel || '';
+      if (appState) {
+        appState.currentMonth = month;
+        appState.currentMonthLabel = formatMonthReadableClient_(month);
+        applyDashboardData(appState);
+        persistDashboardCache_();
+      }
+      try {
+        await apiCall('updateMonth', { month });
+        toast('Month updated.');
+        await loadData({ force: true });
+      } catch (err) {
+        if (appState) {
+          appState.currentMonth = prevMonth;
+          appState.currentMonthLabel = prevLabel;
+          applyDashboardData(appState);
+          persistDashboardCache_();
+        }
+        toast(err.message, true);
+      }
     }
 
     async function startNextMonth() {
       if (!confirm('Advance to next month and open the Suggestion Phase?')) return;
-      setLoadingBar(true);
+      const prevState = appState ? JSON.parse(JSON.stringify(appState)) : null;
       try {
         const res = await apiCall('startNextMonth');
         if (appState && res?.currentMonth) {
@@ -852,21 +1193,29 @@
           appState.currentMonthLabel = formatMonthReadableClient_(res.currentMonth);
           appState.phase = 'suggesting';
           appState.userVotedId = '';
+          appState.suggestions = [];
+          applyDashboardData(appState);
+          persistDashboardCache_();
         }
         toast(`Started ${formatMonthReadableClient_(res?.currentMonth || '')} — Suggestion Phase open!`);
         switchTab('dashboard');
-        await loadData({ force: true });
+        loadData({ force: true });
       } catch (err) {
+        if (prevState) {
+          applyDashboardData(prevState);
+          persistDashboardCache_();
+        }
         toast(err.message, true);
-      } finally {
-        setLoadingBar(false);
       }
     }
 
     async function removeSuggestion(id) {
       closeAllRowMenus_();
       if (!confirm('Delete suggestion?')) return;
-      await apiCall('deleteSuggestion', { suggestionId: id });
+
+      const prevSuggestions = [...(appState?.suggestions || [])];
+      const prevVotedId = appState?.userVotedId || '';
+
       if (appState?.suggestions) {
         appState.suggestions = appState.suggestions.filter(s => s.id !== id);
         if (appState.userVotedId === id) appState.userVotedId = '';
@@ -874,23 +1223,68 @@
         renderAdminTable();
         persistDashboardCache_();
       }
-      toast('Suggestion deleted.');
+
+      try {
+        await apiCall('deleteSuggestion', { suggestionId: id });
+        toast('Suggestion deleted.');
+      } catch (err) {
+        if (appState) {
+          appState.suggestions = prevSuggestions;
+          appState.userVotedId = prevVotedId;
+          renderVotingGrid();
+          renderAdminTable();
+          persistDashboardCache_();
+        }
+        toast(err.message, true);
+      }
     }
 
-    function openArchiveModal(id) { closeAllRowMenus_(); pendingArchiveId = id; archiveModalText.textContent = 'Archive this winner and advance to next month?'; archiveModal.classList.remove('hidden'); }
-    function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+    function openArchiveModal(id) {
+      closeAllRowMenus_();
+      pendingArchiveId = id;
+      archiveModalText.textContent = 'Archive this winner and advance to next month?';
+      archiveModal.classList.remove('hidden');
+      syncModalScrollLock_();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+      syncModalScrollLock_();
+    }
 
     async function confirmArchive() {
-      const res = await apiCall('archiveWinner', { suggestionId: pendingArchiveId });
+      const winner = (appState?.suggestions || []).find(s => String(s.id) === String(pendingArchiveId));
+      const prevState = appState ? JSON.parse(JSON.stringify(appState)) : null;
       closeModal('archiveModal');
-      toast(`Archived ${res?.archivedTitle || 'winner'}!`);
-      if (appState && res?.nextMonth) {
-        appState.currentMonth = res.nextMonth;
-        appState.currentMonthLabel = formatMonthReadableClient_(res.nextMonth);
+
+      if (appState && winner) {
+        appState.nowPlaying = {
+          ...winner,
+          month: appState.currentMonth,
+          monthLabel: appState.currentMonthLabel
+        };
         appState.phase = 'now_playing';
+        applyDashboardData(appState);
+        persistDashboardCache_();
+        switchTab('dashboard');
       }
-      switchTab('dashboard');
-      await loadData({ force: true });
+
+      try {
+        const res = await apiCall('archiveWinner', { suggestionId: pendingArchiveId });
+        toast(`Archived ${res?.archivedTitle || 'winner'}!`);
+        if (appState && res?.nextMonth) {
+          appState.currentMonth = res.nextMonth;
+          appState.currentMonthLabel = formatMonthReadableClient_(res.nextMonth);
+          appState.phase = 'now_playing';
+        }
+        loadData({ force: true });
+      } catch (err) {
+        if (prevState) {
+          applyDashboardData(prevState);
+          persistDashboardCache_();
+        }
+        toast(err.message, true);
+      }
     }
 
     hydrateFromCache_();
