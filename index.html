@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Video Game Club Hub</title>
+  <script id="gsiScript" src="https://accounts.google.com/gsi/client" async defer onload="onGsiScriptReady_()" onerror="onGsiScriptFailed_()"></script>
   <style>
     :root {
       --bg: #0f172a; --surface: #1e293b; --surface-2: #273549; --border: #334155;
@@ -41,19 +42,6 @@
     }
     #gsiButtonWrap > div,
     #gsiButtonWrap iframe { display: block; max-width: 100%; }
-    .gsi-native-btn {
-      display: inline-flex; align-items: center; gap: 8px;
-      background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1;
-      padding: 7px 14px; border-radius: 999px; font-size: 0.84rem; font-weight: 600;
-      line-height: 1.2; cursor: pointer; white-space: nowrap;
-    }
-    .gsi-native-btn:hover { background: #f8fafc; }
-    .gsi-native-btn:disabled { opacity: 0.7; cursor: wait; background: #e2e8f0; color: #0f172a; border-color: #cbd5e1; }
-    .gsi-g-mark {
-      display: inline-flex; align-items: center; justify-content: center;
-      width: 18px; height: 18px; border-radius: 999px;
-      background: #0f172a; color: #ffffff; font-size: 0.75rem; font-weight: 800;
-    }
     .badge { font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; text-transform: uppercase; }
     .admin-badge { background: rgba(245, 158, 11, 0.2); color: var(--warn); }
     .winner-badge { background: rgba(34, 197, 94, 0.2); color: var(--success); }
@@ -179,12 +167,7 @@
           <span class="user-pill-prefix">Signed in as</span>
           <span id="userLabel" class="user-pill-text">Sign in required</span>
           <span id="adminUserBadge" class="badge admin-badge hidden">Admin</span>
-          <span id="gsiButtonWrap" class="hidden">
-            <button id="gsiLaunchBtn" type="button" class="gsi-native-btn" onclick="startOnDemandGoogleSignIn()">
-              <span class="gsi-g-mark" aria-hidden="true">G</span>
-              <span>Sign in with Google</span>
-            </button>
-          </span>
+          <span id="gsiButtonWrap" class="hidden"></span>
           <button id="gsiSignOutBtn" type="button" class="secondary hidden" style="padding:3px 8px; font-size:0.75rem;" onclick="signOutGsi()">Sign out</button>
         </div>
       </div>
@@ -327,17 +310,20 @@
     // Replace these two values before publishing to GitHub Pages:
     const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbxZPwCc1i1CJU7ILQAJ4dbUIO35w_zRlL3Ds7A1awTZy-FwBWvNUdg7tV1cwpDdlG_O/exec';
     const GOOGLE_OAUTH_CLIENT_ID = '136374376386-9kt9isv7s1ghjatr15jhh3k1mf3bqd0o.apps.googleusercontent.com';
-    const GSI_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
     
     const CACHE_KEY = 'gameClubDashboardCache';
     const GSI_TOKEN_KEY = 'gameClubGsiIdToken';
     const DASHBOARD_TTL_MS = 45000;
+    const GSI_HARD_TIMEOUT_MS = 4500;
 
     let appState = null;
     let activeTab = 'dashboard';
     let gsiReady = false;
-    let gsiScriptPromise = null;
-    let gsiRenderedForSignOut = false;
+    let gsiLoadFailed = false;
+    let gsiRetryTimer = null;
+    let gsiRetryAttempts = 0;
+    let gsiHardTimeoutId = null;
+    let lastGsiWidth = 0;
     let steamTimer = null;
     let steamSearchSeq = 0;
     let pendingArchiveId = '';
@@ -445,50 +431,52 @@
       return 220;
     }
 
-    function loadGsiScriptOnDemand_() {
-      if (window.google?.accounts?.id) return Promise.resolve();
-      if (gsiScriptPromise) return gsiScriptPromise;
+    function onGsiScriptReady_() {
+      gsiLoadFailed = false;
+      clearTimeout(gsiRetryTimer);
+      clearTimeout(gsiHardTimeoutId);
+      initGsiButton();
+    }
 
-      gsiScriptPromise = new Promise((resolve, reject) => {
-        const existing = document.getElementById('gsiScript');
-        if (existing) {
-          existing.addEventListener('load', () => resolve(), { once: true });
-          existing.addEventListener('error', () => reject(new Error('Google Sign-In failed to load.')), { once: true });
-          return;
+    function onGsiScriptFailed_() {
+      gsiLoadFailed = true;
+      clearTimeout(gsiRetryTimer);
+      clearTimeout(gsiHardTimeoutId);
+      const label = document.getElementById('userLabel');
+      if (label && !appState?.user?.isSignedIn) {
+        label.textContent = 'Sign in unavailable';
+      }
+    }
+
+    function armGsiHardTimeout_() {
+      clearTimeout(gsiHardTimeoutId);
+      gsiHardTimeoutId = setTimeout(() => {
+        if (window.google?.accounts?.id) return;
+        clearTimeout(gsiRetryTimer);
+        gsiLoadFailed = true;
+        const label = document.getElementById('userLabel');
+        if (label && !appState?.user?.isSignedIn) {
+          label.textContent = 'Sign in timed out';
         }
+      }, GSI_HARD_TIMEOUT_MS);
+    }
 
-        const script = document.createElement('script');
-        script.id = 'gsiScript';
-        script.src = GSI_SCRIPT_URL;
-        script.async = true;
-        script.defer = true;
-
-        const timer = setTimeout(() => {
-          gsiScriptPromise = null;
-          reject(new Error('Google Sign-In timed out.'));
-        }, 8000);
-
-        script.onload = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-        script.onerror = () => {
-          clearTimeout(timer);
-          gsiScriptPromise = null;
-          reject(new Error('Google Sign-In could not be reached.'));
-        };
-
-        document.head.appendChild(script);
-      });
-
-      return gsiScriptPromise;
+    function scheduleGsiInit_() {
+      if (gsiLoadFailed || !GOOGLE_OAUTH_CLIENT_ID) return;
+      if (window.google?.accounts?.id) {
+        initGsiButton();
+        return;
+      }
+      if (gsiRetryAttempts >= 20) return;
+      clearTimeout(gsiRetryTimer);
+      gsiRetryAttempts += 1;
+      gsiRetryTimer = setTimeout(scheduleGsiInit_, 200);
     }
 
     function initGsiButton() {
       const wrap = document.getElementById('gsiButtonWrap');
       if (!wrap || !GOOGLE_OAUTH_CLIENT_ID || !window.google?.accounts?.id) return;
       const width = getGsiButtonWidth_();
-
       if (!gsiReady) {
         google.accounts.id.initialize({
           client_id: GOOGLE_OAUTH_CLIENT_ID,
@@ -500,54 +488,36 @@
             localStorage.removeItem(CACHE_KEY);
             lastFetchedAt = 0;
             appState = null;
-            gsiRenderedForSignOut = false;
             toast('Signed in with Google.');
             loadData({ force: true });
           }
         });
         gsiReady = true;
       }
-
-      if (gsiRenderedForSignOut && wrap.querySelector('iframe')) return;
-      const host = document.createElement('div');
+      if (lastGsiWidth === width && wrap.childElementCount > 0) return;
+      lastGsiWidth = width;
       wrap.innerHTML = '';
-      wrap.appendChild(host);
-      google.accounts.id.renderButton(host, {
+      google.accounts.id.renderButton(wrap, {
         theme: 'outline',
         size: 'medium',
         text: 'signin_with',
         shape: 'pill',
         width
       });
-      gsiRenderedForSignOut = true;
     }
 
-    function restoreNativeSignInButton_() {
-      const wrap = document.getElementById('gsiButtonWrap');
-      if (!wrap) return;
-      gsiRenderedForSignOut = false;
-      wrap.innerHTML = `
-        <button id="gsiLaunchBtn" type="button" class="gsi-native-btn" onclick="startOnDemandGoogleSignIn()">
-          <span class="gsi-g-mark" aria-hidden="true">G</span>
-          <span>Sign in with Google</span>
-        </button>`;
-    }
+    window.addEventListener('resize', () => {
+      if (!gsiReady || document.getElementById('gsiButtonWrap')?.classList.contains('hidden')) return;
+      clearTimeout(window.__gsiResizeTimer);
+      window.__gsiResizeTimer = setTimeout(initGsiButton, 220);
+    }, { passive: true });
 
-    async function startOnDemandGoogleSignIn() {
-      const btn = document.getElementById('gsiLaunchBtn');
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<span class="gsi-g-mark" aria-hidden="true">G</span><span>Loading Google...</span>';
+    window.addEventListener('load', () => {
+      if (!getStoredIdToken_() || isJwtExpired_(getStoredIdToken_())) {
+        armGsiHardTimeout_();
+        scheduleGsiInit_();
       }
-      try {
-        await loadGsiScriptOnDemand_();
-        initGsiButton();
-        google.accounts.id.prompt();
-      } catch (err) {
-        restoreNativeSignInButton_();
-        toast(err.message || 'Unable to load Google Sign-In.', true);
-      }
-    }
+    }, { once: true });
 
     function signOutGsi() {
       localStorage.removeItem(GSI_TOKEN_KEY);
@@ -555,7 +525,6 @@
       google.accounts?.id?.disableAutoSelect();
       lastFetchedAt = 0;
       appState = null;
-      restoreNativeSignInButton_();
       loadData({ force: true });
     }
 
@@ -634,18 +603,26 @@
       phaseChip.textContent = phaseLabel_(phase);
       phaseChip.className = `month-chip phase-chip ${phase}`;
 
-      document.getElementById('userLabel').textContent = u.displayName || 'Sign in required';
+      const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
+      const isSignedIn = Boolean(u.isSignedIn) && validGsi;
+      const labelEl = document.getElementById('userLabel');
+      if (isSignedIn) {
+        labelEl.textContent = u.displayName || 'Signed in';
+      } else if (gsiLoadFailed) {
+        labelEl.textContent = 'Sign in unavailable';
+      } else {
+        labelEl.textContent = u.displayName || 'Sign in required';
+      }
+
       document.getElementById('adminUserBadge').classList.toggle('hidden', !u.isAdmin);
       document.getElementById('adminTabDesktop').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
       document.getElementById('adminTabMobile').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
 
-      const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
-      const isSignedIn = Boolean(u.isSignedIn) && validGsi;
       document.querySelector('.user-pill')?.classList.toggle('signed-out', !isSignedIn);
       document.getElementById('gsiButtonWrap').classList.toggle('hidden', validGsi);
       document.getElementById('gsiSignOutBtn').classList.toggle('hidden', !validGsi);
-      if (validGsi) {
-        gsiRenderedForSignOut = false;
+      if (!validGsi) {
+        scheduleGsiInit_();
       }
 
       const canParticipate = isUserAllowedToParticipate_();
@@ -742,12 +719,11 @@
       openLightbox(list, startIndex, entry.title);
     }
 
-    function cardImageAttrs_(index, { isAboveFold = false } = {}) {
-      const priority = isAboveFold && index < 2;
+    function cardImageAttrs_() {
       return {
-        loading: priority ? 'eager' : 'lazy',
-        decoding: priority ? 'sync' : 'async',
-        fetchPriority: priority ? 'high' : 'low'
+        loading: 'lazy',
+        decoding: 'async',
+        fetchPriority: 'low'
       };
     }
 
@@ -758,7 +734,7 @@
       return links.length ? `<div class="game-links">${links.join('')}</div>` : '';
     }
 
-    function renderShots_(key, screenshots, { limit = 3, large = false, eagerFirst = false } = {}) {
+    function renderShots_(key, screenshots, { limit = 3, large = false } = {}) {
       const list = Array.isArray(screenshots) ? screenshots.filter(Boolean) : [];
       if (!list.length) return '';
       const visible = list.slice(0, limit);
@@ -766,20 +742,17 @@
 
       return `
         <div class="shot-strip ${large ? 'large' : ''}">
-          ${visible.map((u, idx) => {
-            const useEager = eagerFirst && idx === 0;
-            return `
-              <div class="shot-thumb-wrap">
-                <img src="${esc_(u)}"
-                     alt="Screenshot ${idx + 1}"
-                     loading="${useEager ? 'eager' : 'lazy'}"
-                     decoding="${useEager ? 'sync' : 'async'}"
-                     fetchpriority="${useEager ? 'high' : 'low'}"
-                     onload="markImageLoaded_(this)"
-                     onclick="openRegisteredLightbox('${esc_(key)}', ${idx}, false)"
-                     onerror="onShotImageError_(this)" />
-              </div>`;
-          }).join('')}
+          ${visible.map((u, idx) => `
+            <div class="shot-thumb-wrap">
+              <img src="${esc_(u)}"
+                   alt="Screenshot ${idx + 1}"
+                   loading="lazy"
+                   decoding="async"
+                   fetchpriority="low"
+                   onload="markImageLoaded_(this)"
+                   onclick="openRegisteredLightbox('${esc_(key)}', ${idx}, false)"
+                   onerror="onShotImageError_(this)" />
+            </div>`).join('')}
           ${extraCount > 0 ? `
             <button type="button" class="secondary" style="padding:0 10px; font-size:0.78rem; flex-shrink:0;"
                     onclick="openRegisteredLightbox('${esc_(key)}', ${limit}, false)">+${extraCount}</button>` : ''}
@@ -881,9 +854,9 @@
                  style="cursor:pointer;"
                  src="${esc_(g.imageUrl)}"
                  alt="${esc_(g.title)}"
-                 loading="eager"
-                 decoding="sync"
-                 fetchpriority="high"
+                 loading="lazy"
+                 decoding="async"
+                 fetchpriority="low"
                  onload="markImageLoaded_(this)"
                  onclick="openRegisteredLightbox('now_playing', 0, true)"
                  onerror="onCoverImageError_(this)" />` : ''}
@@ -893,7 +866,7 @@
             <div style="color:var(--muted); font-size:0.9rem;">${esc_(g.platforms || 'PC')} • ${g.votes || 0} votes</div>
             ${g.notes ? `<p class="game-notes">${esc_(g.notes)}</p>` : ''}
             ${renderGameLinks_(g)}
-            ${renderShots_('now_playing', g.screenshots, { limit: 6, large: true, eagerFirst: false })}
+            ${renderShots_('now_playing', g.screenshots, { limit: 6, large: true })}
           </div>`;
       } else {
         nowCard.classList.add('hidden');
@@ -917,7 +890,7 @@
           : (!appState?.user?.isSignedIn
             ? 'Sign in to vote'
             : (!canParticipate ? 'Not allowed' : (isVoted ? 'Voted ✓' : 'Vote')));
-        const imgAttr = cardImageAttrs_(idx, { isAboveFold: phase !== 'now_playing' });
+        const imgAttr = cardImageAttrs_();
         const shotLimit = idx < 2 ? 3 : 2;
         const key = 'nom_' + g.id;
         registerShots_(key, g);
@@ -938,7 +911,7 @@
               <div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms || 'PC')}</div>
               ${g.notes ? `<p class="game-notes">${esc_(g.notes)}</p>` : ''}
               ${renderGameLinks_(g)}
-              ${renderShots_(key, g.screenshots, { limit: shotLimit, eagerFirst: idx < 2 })}
+              ${renderShots_(key, g.screenshots, { limit: shotLimit })}
               <div class="game-footer">
                 <span><strong>${g.votes}</strong> votes</span>
                 <button type="button" class="${isVoted && phase === 'voting' ? 'success' : ''}" ${!canVote ? 'disabled' : ''} onclick="vote('${esc_(g.id)}')">${btnLabel}</button>
@@ -970,7 +943,7 @@
               <div style="color:var(--muted);font-size:0.8rem;">${esc_(g.platforms || 'PC')} • ${g.votes} votes</div>
               ${g.notes ? `<p class="game-notes">${esc_(g.notes)}</p>` : ''}
               ${renderGameLinks_(g)}
-              ${renderShots_(histKey, g.screenshots, { limit: 3, large: false, eagerFirst: false })}
+              ${renderShots_(histKey, g.screenshots, { limit: 3, large: false })}
             </div>
           </article>`;
       }).join('') : '<div class="card">No archived games yet.</div>';
