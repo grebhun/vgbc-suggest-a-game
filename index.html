@@ -34,6 +34,8 @@
     .mobile-tabs { display: none; border-top: 1px solid var(--border); padding: 8px 12px; gap: 6px; background: var(--bg); }
     @media (max-width: 720px) { .desktop-tabs { display: none; } .mobile-tabs { display: flex; } .mobile-tabs .tab-btn { flex: 1; } }
     main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 12px; }
+    .section-head h2 { margin: 0; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
     .notice-banner {
       background: rgba(245, 158, 11, 0.14);
@@ -87,6 +89,7 @@
           <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">History</button>
           <button type="button" class="tab-btn hidden" data-tab="admin" id="adminTabDesktop" onclick="switchTab('admin')">Editor Dashboard</button>
         </nav>
+        <button type="button" class="secondary" style="padding:5px 10px; font-size:0.8rem;" onclick="loadData({ force: true })">Refresh</button>
         <div class="user-pill">
           <span class="user-pill-prefix">Signed in as</span>
           <span id="userLabel" class="user-pill-text">Sign in required</span>
@@ -130,7 +133,9 @@
             <span id="submitGateNote" style="color:var(--muted); font-size:0.84rem;"></span>
           </div>
         </div>
-        <h2 style="margin:18px 0 12px;">This Month's Nominees</h2>
+        <div class="section-head">
+          <h2>This Month's Nominees</h2>
+        </div>
         <div id="votingGrid" class="grid"></div>
       </div>
     </section>
@@ -192,17 +197,24 @@
 
   <script>
     // Replace these two values before publishing to GitHub Pages:
-    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbxZPwCc1i1CJU7ILQAJ4dbUIO35w_zRlL3Ds7A1awTZy-FwBWvNUdg7tV1cwpDdlG_O/exec';
-    const GOOGLE_OAUTH_CLIENT_ID = '136374376386-9kt9isv7s1ghjatr15jhh3k1mf3bqd0o.apps.googleusercontent.com';
+    const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+    const GOOGLE_OAUTH_CLIENT_ID = 'YOUR_CLIENT_ID.apps.googleusercontent.com';
 
     const CACHE_KEY = 'gameClubDashboardCache';
     const GSI_TOKEN_KEY = 'gameClubGsiIdToken';
+    const DASHBOARD_TTL_MS = 45000;
 
     let appState = null;
     let activeTab = 'dashboard';
     let gsiReady = false;
     let steamTimer = null;
     let pendingArchiveId = '';
+    let lastFetchedAt = 0;
+    let inflightLoadPromise = null;
+
+    // Session-level caches to avoid redundant Apps Script round-trips
+    const steamSearchCache = new Map();
+    const steamDetailsCache = new Map();
 
     function getStoredIdToken_() {
       return localStorage.getItem(GSI_TOKEN_KEY) || '';
@@ -229,6 +241,29 @@
       return u.isAllowed !== false;
     }
 
+    function persistDashboardCache_() {
+      if (!appState) return;
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({
+          fetchedAt: lastFetchedAt || Date.now(),
+          data: appState
+        }));
+      } catch (_) {}
+    }
+
+    function sortSuggestionsInPlace_() {
+      if (!appState || !Array.isArray(appState.suggestions)) return;
+      appState.suggestions.sort((a, b) => (b.votes || 0) - (a.votes || 0) || String(a.title || '').localeCompare(String(b.title || '')));
+    }
+
+    function formatMonthReadableClient_(ym) {
+      const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+      if (!m) return ym || '';
+      const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      const idx = parseInt(m[2], 10) - 1;
+      return names[idx] ? `${names[idx]} ${m[1]}` : ym;
+    }
+
     async function apiCall(action, payload = {}, overrideToken = null) {
       const token = overrideToken !== null ? overrideToken : getStoredIdToken_();
       const res = await fetch(APPS_SCRIPT_API_URL, {
@@ -237,6 +272,9 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action, payload, idToken: token })
       });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} while calling ${action}`);
+      }
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || 'API error');
       return json.data;
@@ -253,9 +291,10 @@
             if (!res?.credential) return toast('Sign-in failed.', true);
             localStorage.setItem(GSI_TOKEN_KEY, res.credential);
             localStorage.removeItem(CACHE_KEY);
+            lastFetchedAt = 0;
             appState = null;
             toast('Signed in with Google.');
-            loadData();
+            loadData({ force: true });
           }
         });
         gsiReady = true;
@@ -268,21 +307,27 @@
       localStorage.removeItem(GSI_TOKEN_KEY);
       localStorage.removeItem(CACHE_KEY);
       google.accounts?.id?.disableAutoSelect();
+      lastFetchedAt = 0;
       appState = null;
-      loadData();
+      loadData({ force: true });
     }
 
     function hydrateFromCache_() {
       const raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return false;
       try {
-        const cached = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        const cached = parsed && parsed.data ? parsed.data : parsed;
+        const fetchedAt = Number(parsed && parsed.fetchedAt ? parsed.fetchedAt : 0);
+        if (!cached) return false;
+
         const token = getStoredIdToken_();
         if (cached?.user?.authMethod === 'gsi' && isJwtExpired_(token)) {
           localStorage.removeItem(GSI_TOKEN_KEY);
           cached.user = { ...cached.user, email: '', displayName: 'Sign in required', authMethod: 'anonymous', isSignedIn: false, isAdmin: false, isAllowed: false, tokenRequired: true };
           cached.userVotedId = '';
         }
+        lastFetchedAt = fetchedAt;
         applyDashboardData(cached);
         return true;
       } catch (_) {
@@ -291,25 +336,44 @@
       }
     }
 
-    async function loadData(isRetry = false) {
+    async function loadData({ force = false, isRetry = false } = {}) {
+      const age = Date.now() - lastFetchedAt;
+      if (!force && !isRetry && appState && lastFetchedAt > 0 && age < DASHBOARD_TTL_MS) {
+        return appState;
+      }
+      if (inflightLoadPromise && !force && !isRetry) {
+        return inflightLoadPromise;
+      }
+
       const token = isRetry ? '' : getStoredIdToken_();
       setLoadingBar(true);
-      try {
-        const data = await apiCall('dashboard', {}, token);
-        localStorage.setItem(CACHE_KEY, JSON.stringify(data));
-        applyDashboardData(data);
-      } catch (err) {
-        const msg = String(err.message || err).toLowerCase();
-        if (!isRetry && token && (msg.includes('expired') || msg.includes('invalid') || msg.includes('token'))) {
-          localStorage.removeItem(GSI_TOKEN_KEY);
-          localStorage.removeItem(CACHE_KEY);
-          toast('Your saved Google sign-in expired. Please sign in again.', true);
-          return loadData(true);
+
+      const run = (async () => {
+        try {
+          const data = await apiCall('dashboard', {}, token);
+          lastFetchedAt = Date.now();
+          applyDashboardData(data);
+          persistDashboardCache_();
+          return data;
+        } catch (err) {
+          const msg = String(err.message || err).toLowerCase();
+          if (!isRetry && token && (msg.includes('expired') || msg.includes('invalid') || msg.includes('token'))) {
+            localStorage.removeItem(GSI_TOKEN_KEY);
+            localStorage.removeItem(CACHE_KEY);
+            lastFetchedAt = 0;
+            toast('Your saved Google sign-in expired. Please sign in again.', true);
+            return loadData({ force: true, isRetry: true });
+          }
+          toast('Failed to load: ' + (err.message || err), true);
+          return null;
+        } finally {
+          setLoadingBar(false);
+          inflightLoadPromise = null;
         }
-        toast('Failed to load: ' + (err.message || err), true);
-      } finally {
-        setLoadingBar(false);
-      }
+      })();
+
+      inflightLoadPromise = run;
+      return run;
     }
 
     function applyDashboardData(data) {
@@ -324,7 +388,9 @@
       const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
       document.getElementById('gsiButtonWrap').classList.toggle('hidden', validGsi);
       document.getElementById('gsiSignOutBtn').classList.toggle('hidden', !validGsi);
-      setTimeout(initGsiButton, 50);
+      if (!gsiReady && window.google?.accounts?.id) {
+        setTimeout(initGsiButton, 50);
+      }
 
       const banner = document.getElementById('allowlistBanner');
       const submitBtn = document.getElementById('submitGameBtn');
@@ -418,14 +484,18 @@
 
     async function addAllowedEmail() {
       const input = document.getElementById('allowedEmailInput');
-      const email = input.value.trim();
+      const email = input.value.trim().toLowerCase();
       if (!email) return toast('Enter an email address.', true);
       setLoadingBar(true);
       try {
-        await apiCall('addAllowedEmail', { email });
+        const res = await apiCall('addAllowedEmail', { email });
         input.value = '';
+        if (appState && Array.isArray(res?.allowedEmails)) {
+          appState.allowedEmails = res.allowedEmails;
+          renderAllowedEmails(appState.allowedEmails);
+          persistDashboardCache_();
+        }
         toast('Added to allowlist.');
-        await loadData();
       } catch (err) {
         toast(err.message, true);
       } finally { setLoadingBar(false); }
@@ -434,29 +504,52 @@
     async function removeAllowedEmail(email) {
       setLoadingBar(true);
       try {
-        await apiCall('removeAllowedEmail', { email });
+        const res = await apiCall('removeAllowedEmail', { email });
+        if (appState && Array.isArray(res?.allowedEmails)) {
+          appState.allowedEmails = res.allowedEmails;
+          renderAllowedEmails(appState.allowedEmails);
+          persistDashboardCache_();
+        }
         toast('Removed from allowlist.');
-        await loadData();
       } catch (err) {
         toast(err.message, true);
       } finally { setLoadingBar(false); }
     }
 
+    function renderSteamResults(items) {
+      const box = document.getElementById('steamResults');
+      if (!items?.length) return box.classList.add('hidden');
+      box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
+      box.classList.remove('hidden');
+    }
+
     function onSteamSearch(val) {
       clearTimeout(steamTimer);
       const box = document.getElementById('steamResults');
-      if (val.trim().length < 2) return box.classList.add('hidden');
+      const norm = val.trim().toLowerCase();
+      if (norm.length < 2) return box.classList.add('hidden');
+      if (steamSearchCache.has(norm)) {
+        renderSteamResults(steamSearchCache.get(norm));
+        return;
+      }
       steamTimer = setTimeout(async () => {
-        const items = await apiCall('steamSearch', { query: val });
-        if (!items?.length) return box.classList.add('hidden');
-        box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
-        box.classList.remove('hidden');
+        try {
+          const items = await apiCall('steamSearch', { query: val.trim() });
+          steamSearchCache.set(norm, items || []);
+          renderSteamResults(items);
+        } catch (err) {
+          toast('Steam search failed: ' + err.message, true);
+        }
       }, 280);
     }
 
     async function pickSteamGame(appId) {
       document.getElementById('steamResults').classList.add('hidden');
-      const d = await apiCall('steamDetails', { appId });
+      let d = steamDetailsCache.get(appId);
+      if (!d) {
+        d = await apiCall('steamDetails', { appId });
+        steamDetailsCache.set(appId, d);
+      }
       fTitle.value = d.title || ''; fPlatforms.value = d.platforms || ''; fImage.value = d.imageUrl || '';
       fStore.value = d.storeUrl || ''; fTrailer.value = d.trailerUrl || ''; fScreenshots.value = (d.screenshots || []).join(', ');
     }
@@ -467,10 +560,32 @@
       if (!game.title) return toast('Enter a game title.', true);
       btn.disabled = true;
       try {
-        await apiCall('submitSuggestion', { game });
+        const res = await apiCall('submitSuggestion', { game });
         toast('Suggestion submitted!');
         ['steamInput','fTitle','fPlatforms','fImage','fStore','fTrailer','fScreenshots','fNotes'].forEach(id => document.getElementById(id).value = '');
-        await loadData();
+        if (appState) {
+          appState.suggestions = appState.suggestions || [];
+          appState.suggestions.push({
+            id: res?.id || String(Date.now()),
+            month: appState.currentMonth || '',
+            submittedBy: appState.user?.email || '',
+            title: game.title,
+            imageUrl: game.imageUrl,
+            platforms: game.platforms,
+            storeUrl: game.storeUrl,
+            trailerUrl: game.trailerUrl,
+            notes: game.notes,
+            status: 'active',
+            screenshots: game.screenshots ? game.screenshots.split(',').map(s => s.trim()).filter(Boolean) : [],
+            votes: 0
+          });
+          sortSuggestionsInPlace_();
+          renderVotingGrid();
+          renderAdminTable();
+          persistDashboardCache_();
+        } else {
+          await loadData({ force: true });
+        }
       } catch (err) {
         if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
         toast(err.message, true);
@@ -479,25 +594,89 @@
 
     async function vote(id) {
       if (!isUserAllowedToParticipate_()) return toast('You are not authorized to vote.', true);
+      if (!appState) return;
+
+      const prevVotedId = appState.userVotedId;
+      const prevCounts = new Map((appState.suggestions || []).map(s => [s.id, s.votes]));
+
+      if (prevVotedId !== id) {
+        appState.suggestions.forEach(s => {
+          if (s.id === prevVotedId) s.votes = Math.max(0, (s.votes || 0) - 1);
+          if (s.id === id) s.votes = (s.votes || 0) + 1;
+        });
+        appState.userVotedId = id;
+        sortSuggestionsInPlace_();
+        renderVotingGrid();
+        renderAdminTable();
+      }
+
       try {
-        await apiCall('castVote', { suggestionId: id });
-        toast('Vote saved!');
-        await loadData();
+        const res = await apiCall('castVote', { suggestionId: id });
+        persistDashboardCache_();
+        toast(res?.updated ? 'Vote updated!' : 'Vote saved!');
       } catch (err) {
+        appState.userVotedId = prevVotedId;
+        appState.suggestions.forEach(s => {
+          if (prevCounts.has(s.id)) s.votes = prevCounts.get(s.id);
+        });
+        sortSuggestionsInPlace_();
+        renderVotingGrid();
+        renderAdminTable();
         if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
         toast(err.message, true);
       }
     }
 
-    async function togglePhase(phase) { await apiCall('updatePhase', { phase }); toast('Phase updated.'); await loadData(); }
-    async function saveMonthOverride() { await apiCall('updateMonth', { month: overrideMonthInput.value }); toast('Month updated.'); await loadData(); }
-    async function removeSuggestion(id) { if (!confirm('Delete suggestion?')) return; await apiCall('deleteSuggestion', { suggestionId: id }); await loadData(); }
+    async function togglePhase(phase) {
+      await apiCall('updatePhase', { phase });
+      if (appState) {
+        appState.phase = phase;
+        document.getElementById('adminPhaseLabel').textContent = phase === 'voting' ? 'Voting Open' : 'Closed (Now Playing)';
+        renderNowPlaying();
+        persistDashboardCache_();
+      }
+      toast('Phase updated.');
+    }
+
+    async function saveMonthOverride() {
+      const month = overrideMonthInput.value;
+      if (!month) return toast('Pick a month first.', true);
+      await apiCall('updateMonth', { month });
+      toast('Month updated.');
+      await loadData({ force: true });
+    }
+
+    async function removeSuggestion(id) {
+      if (!confirm('Delete suggestion?')) return;
+      await apiCall('deleteSuggestion', { suggestionId: id });
+      if (appState?.suggestions) {
+        appState.suggestions = appState.suggestions.filter(s => s.id !== id);
+        if (appState.userVotedId === id) appState.userVotedId = '';
+        renderVotingGrid();
+        renderAdminTable();
+        persistDashboardCache_();
+      }
+      toast('Suggestion deleted.');
+    }
+
     function openArchiveModal(id) { pendingArchiveId = id; archiveModalText.textContent = 'Archive this winner and advance to next month?'; archiveModal.classList.remove('hidden'); }
     function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-    async function confirmArchive() { await apiCall('archiveWinner', { suggestionId: pendingArchiveId }); closeModal('archiveModal'); toast('Archived!'); await loadData(); }
+
+    async function confirmArchive() {
+      const res = await apiCall('archiveWinner', { suggestionId: pendingArchiveId });
+      closeModal('archiveModal');
+      toast(`Archived ${res?.archivedTitle || 'winner'}!`);
+      if (appState && res?.nextMonth) {
+        appState.currentMonth = res.nextMonth;
+        appState.currentMonthLabel = formatMonthReadableClient_(res.nextMonth);
+        appState.phase = 'closed';
+      }
+      switchTab('dashboard');
+      await loadData({ force: true });
+    }
 
     hydrateFromCache_();
-    loadData();
+    loadData({ force: false });
   </script>
 </body>
 </html>
