@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Video Game Club Hub</title>
-  <script id="gsiScript" src="https://accounts.google.com/gsi/client" async defer onload="onGsiScriptReady_()" onerror="onGsiScriptFailed_()"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       --bg: #0f172a; --surface: #1e293b; --surface-2: #273549; --border: #334155;
@@ -306,6 +306,7 @@
 
   <div id="toast" class="hidden"></div>
 
+  <script src="./steam.js"></script>
   <script>
     // Replace these two values before publishing to GitHub Pages:
     const APPS_SCRIPT_API_URL = 'https://script.google.com/macros/s/AKfycbxZPwCc1i1CJU7ILQAJ4dbUIO35w_zRlL3Ds7A1awTZy-FwBWvNUdg7tV1cwpDdlG_O/exec';
@@ -314,15 +315,10 @@
     const CACHE_KEY = 'gameClubDashboardCache';
     const GSI_TOKEN_KEY = 'gameClubGsiIdToken';
     const DASHBOARD_TTL_MS = 45000;
-    const GSI_HARD_TIMEOUT_MS = 4500;
 
     let appState = null;
     let activeTab = 'dashboard';
     let gsiReady = false;
-    let gsiLoadFailed = false;
-    let gsiRetryTimer = null;
-    let gsiRetryAttempts = 0;
-    let gsiHardTimeoutId = null;
     let lastGsiWidth = 0;
     let steamTimer = null;
     let steamSearchSeq = 0;
@@ -332,11 +328,13 @@
     let isScrollingCards = false;
     let scrollGuardTimer = null;
 
-    const steamSearchCache = new Map();
-    const steamDetailsCache = new Map();
     const screenshotRegistry = new Map();
     const loadedImageUrls = new Set();
     const lightboxState = { images: [], index: 0, title: '' };
+
+    const steamClient = window.createSteamClient
+      ? window.createSteamClient({ apiUrl: APPS_SCRIPT_API_URL, getToken: getStoredIdToken_ })
+      : null;
 
     function normalizePhaseClient_(raw) {
       const p = String(raw || '').trim().toLowerCase();
@@ -431,48 +429,6 @@
       return 220;
     }
 
-    function onGsiScriptReady_() {
-      gsiLoadFailed = false;
-      clearTimeout(gsiRetryTimer);
-      clearTimeout(gsiHardTimeoutId);
-      initGsiButton();
-    }
-
-    function onGsiScriptFailed_() {
-      gsiLoadFailed = true;
-      clearTimeout(gsiRetryTimer);
-      clearTimeout(gsiHardTimeoutId);
-      const label = document.getElementById('userLabel');
-      if (label && !appState?.user?.isSignedIn) {
-        label.textContent = 'Sign in unavailable';
-      }
-    }
-
-    function armGsiHardTimeout_() {
-      clearTimeout(gsiHardTimeoutId);
-      gsiHardTimeoutId = setTimeout(() => {
-        if (window.google?.accounts?.id) return;
-        clearTimeout(gsiRetryTimer);
-        gsiLoadFailed = true;
-        const label = document.getElementById('userLabel');
-        if (label && !appState?.user?.isSignedIn) {
-          label.textContent = 'Sign in timed out';
-        }
-      }, GSI_HARD_TIMEOUT_MS);
-    }
-
-    function scheduleGsiInit_() {
-      if (gsiLoadFailed || !GOOGLE_OAUTH_CLIENT_ID) return;
-      if (window.google?.accounts?.id) {
-        initGsiButton();
-        return;
-      }
-      if (gsiRetryAttempts >= 20) return;
-      clearTimeout(gsiRetryTimer);
-      gsiRetryAttempts += 1;
-      gsiRetryTimer = setTimeout(scheduleGsiInit_, 200);
-    }
-
     function initGsiButton() {
       const wrap = document.getElementById('gsiButtonWrap');
       if (!wrap || !GOOGLE_OAUTH_CLIENT_ID || !window.google?.accounts?.id) return;
@@ -481,7 +437,6 @@
         google.accounts.id.initialize({
           client_id: GOOGLE_OAUTH_CLIENT_ID,
           ux_mode: 'popup',
-          use_fedcm_for_prompt: false,
           callback: res => {
             if (!res?.credential) return toast('Sign-in failed.', true);
             localStorage.setItem(GSI_TOKEN_KEY, res.credential);
@@ -509,15 +464,8 @@
     window.addEventListener('resize', () => {
       if (!gsiReady || document.getElementById('gsiButtonWrap')?.classList.contains('hidden')) return;
       clearTimeout(window.__gsiResizeTimer);
-      window.__gsiResizeTimer = setTimeout(initGsiButton, 220);
+      window.__gsiResizeTimer = setTimeout(initGsiButton, 180);
     }, { passive: true });
-
-    window.addEventListener('load', () => {
-      if (!getStoredIdToken_() || isJwtExpired_(getStoredIdToken_())) {
-        armGsiHardTimeout_();
-        scheduleGsiInit_();
-      }
-    }, { once: true });
 
     function signOutGsi() {
       localStorage.removeItem(GSI_TOKEN_KEY);
@@ -603,26 +551,18 @@
       phaseChip.textContent = phaseLabel_(phase);
       phaseChip.className = `month-chip phase-chip ${phase}`;
 
-      const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
-      const isSignedIn = Boolean(u.isSignedIn) && validGsi;
-      const labelEl = document.getElementById('userLabel');
-      if (isSignedIn) {
-        labelEl.textContent = u.displayName || 'Signed in';
-      } else if (gsiLoadFailed) {
-        labelEl.textContent = 'Sign in unavailable';
-      } else {
-        labelEl.textContent = u.displayName || 'Sign in required';
-      }
-
+      document.getElementById('userLabel').textContent = u.displayName || 'Sign in required';
       document.getElementById('adminUserBadge').classList.toggle('hidden', !u.isAdmin);
       document.getElementById('adminTabDesktop').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
       document.getElementById('adminTabMobile').classList.toggle('hidden', !u.isAdmin || activeTab === 'admin');
 
+      const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
+      const isSignedIn = Boolean(u.isSignedIn) && validGsi;
       document.querySelector('.user-pill')?.classList.toggle('signed-out', !isSignedIn);
       document.getElementById('gsiButtonWrap').classList.toggle('hidden', validGsi);
       document.getElementById('gsiSignOutBtn').classList.toggle('hidden', !validGsi);
-      if (!validGsi) {
-        scheduleGsiInit_();
+      if (window.google?.accounts?.id) {
+        setTimeout(initGsiButton, 50);
       }
 
       const canParticipate = isUserAllowedToParticipate_();
@@ -1151,28 +1091,25 @@
     function onSteamSearch(val) {
       clearTimeout(steamTimer);
       const box = document.getElementById('steamResults');
-      const norm = val.trim().toLowerCase();
-      if (norm.length < 2) {
+      const trimmed = val.trim();
+      if (trimmed.length < 2) {
         steamSearchSeq++;
+        steamClient?.cancelPending();
         return box.classList.add('hidden');
-      }
-      if (steamSearchCache.has(norm)) {
-        steamSearchSeq++;
-        renderSteamResults(steamSearchCache.get(norm));
-        return;
       }
       const seq = ++steamSearchSeq;
       steamTimer = setTimeout(async () => {
         try {
-          const items = await apiCall('steamSearch', { query: val.trim() });
+          const items = steamClient
+            ? await steamClient.search(trimmed)
+            : await apiCall('steamSearch', { query: trimmed });
           if (seq !== steamSearchSeq) return;
-          steamSearchCache.set(norm, items || []);
           renderSteamResults(items);
         } catch (err) {
-          if (seq !== steamSearchSeq) return;
+          if (err?.name === 'AbortError' || seq !== steamSearchSeq) return;
           toast('Steam search failed: ' + err.message, true);
         }
-      }, 320);
+      }, 280);
     }
 
     async function pickSteamGame(appId, fallbackTitle = '', fallbackImage = '') {
@@ -1181,16 +1118,17 @@
       if (fallbackImage && !fImage.value.trim()) fImage.value = fallbackImage;
       if (appId) fStore.value = 'https://store.steampowered.com/app/' + appId;
 
-      let d = steamDetailsCache.get(appId);
-      if (!d) {
-        try {
-          d = await apiCall('steamDetails', { appId });
-          steamDetailsCache.set(appId, d);
-        } catch (err) {
-          toast('Steam details unavailable: ' + err.message, true);
-          return;
-        }
+      let d = null;
+      try {
+        d = steamClient
+          ? await steamClient.getDetails(appId)
+          : await apiCall('steamDetails', { appId });
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        toast('Steam details unavailable: ' + err.message, true);
+        return;
       }
+      if (!d) return;
       fTitle.value = d.title || fTitle.value;
       fPlatforms.value = d.platforms || '';
       fImage.value = d.imageUrl || fImage.value;
