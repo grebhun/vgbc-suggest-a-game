@@ -92,6 +92,7 @@
     .search-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; }
     .search-item:hover { background: rgba(56, 189, 248, 0.14); }
     .search-item img { width: 56px; height: 26px; object-fit: cover; border-radius: 4px; }
+    .search-status { padding: 10px 12px; font-size: 0.84rem; color: var(--muted); }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
     .sub-muted { display: block; color: var(--muted); font-size: 0.76rem; }
@@ -191,7 +192,10 @@
       <div id="nowPlayingCard" class="card now-playing-card hidden"></div>
 
       <div id="suggestionCard" class="card">
-        <h2 style="margin-top:0;">Suggest a Game</h2>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <h2 style="margin:0;">Suggest a Game</h2>
+          <span id="mySuggestionBadge" class="badge winner-badge hidden"></span>
+        </div>
         <div class="search-wrap" id="steamSearchWrap" style="margin-bottom:12px;">
           <label for="steamInput">Search Steam Store (optional auto-fill)</label>
           <input id="steamInput" type="text" placeholder="Type a game title..." oninput="onSteamSearch(this.value)" autocomplete="off" />
@@ -208,6 +212,7 @@
         <div style="margin-top:10px;"><label for="fNotes">Why should we play this?</label><textarea id="fNotes" rows="2"></textarea></div>
         <div style="margin-top:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
           <button type="button" id="submitGameBtn" onclick="submitGame(this)">Submit Suggestion</button>
+          <button type="button" id="cancelEditBtn" class="secondary hidden" onclick="clearSuggestionForm()">Cancel / Clear</button>
           <span id="submitGateNote" style="color:var(--muted); font-size:0.84rem;"></span>
         </div>
       </div>
@@ -268,7 +273,7 @@
 
   <div id="archiveModal" class="modal-backdrop hidden">
     <div class="modal">
-      <h3 style="margin-top:0;">Archive Winner & Advance Month</h3>
+      <h3 style="margin-top:0;">Archive Winner & Switch to Now Playing</h3>
       <p id="archiveModalText" style="color:var(--muted);"></p>
       <div class="modal-actions">
         <button type="button" class="secondary" onclick="closeModal('archiveModal')">Cancel</button>
@@ -330,6 +335,7 @@
     let steamTimer = null;
     let steamSearchSeq = 0;
     let pendingArchiveId = '';
+    let editingMySuggestionId = '';
     let lastFetchedAt = 0;
     let inflightLoadPromise = null;
     let isScrollingCards = false;
@@ -386,6 +392,27 @@
       return normalizePhaseClient_(appState && appState.phase);
     }
 
+    function getMySuggestion_() {
+      const u = appState?.user;
+      if (!u || !u.isSignedIn || !u.email) return null;
+      const email = u.email.toLowerCase();
+      return (appState.suggestions || []).find(s =>
+        String(s.submittedBy || '').toLowerCase().includes(email)
+      ) || null;
+    }
+
+    function nextMonthKeyClient_(ym) {
+      const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+      if (!m) return '';
+      let y = parseInt(m[1], 10);
+      let mo = parseInt(m[2], 10) + 1;
+      if (mo > 12) {
+        mo = 1;
+        y += 1;
+      }
+      return `${y}-${String(mo).padStart(2, '0')}`;
+    }
+
     function persistDashboardCache_() {
       if (!appState) return;
       try {
@@ -407,6 +434,65 @@
       const names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
       const idx = parseInt(m[2], 10) - 1;
       return names[idx] ? `${names[idx]} ${m[1]}` : ym;
+    }
+
+    function refreshSuggestionControls_() {
+      const u = appState?.user || {};
+      const phase = currentPhase_();
+      const validGsi = u.authMethod === 'gsi' && !isJwtExpired_(getStoredIdToken_());
+      const isSignedIn = Boolean(u.isSignedIn) && validGsi;
+      const canParticipate = isUserAllowedToParticipate_();
+      const canSuggest = canParticipate && (phase === 'suggesting' || Boolean(u.isAdmin));
+
+      const mySuggestion = getMySuggestion_();
+      const myBadge = document.getElementById('mySuggestionBadge');
+      const submitBtn = document.getElementById('submitGameBtn');
+      const cancelBtn = document.getElementById('cancelEditBtn');
+      const submitNote = document.getElementById('submitGateNote');
+
+      submitBtn.disabled = !canSuggest;
+
+      if (!u.isAdmin && mySuggestion) {
+        myBadge.textContent = `Already submitted: ${mySuggestion.title}`;
+        myBadge.classList.remove('hidden');
+        submitBtn.textContent = editingMySuggestionId ? 'Save Changes' : 'Replace My Suggestion';
+        cancelBtn.classList.toggle('hidden', !editingMySuggestionId);
+        submitNote.innerHTML = editingMySuggestionId
+          ? 'Editing your current pick.'
+          : `<button type="button" class="secondary" style="padding:3px 8px; font-size:0.78rem;" onclick="prefillMySuggestion()">Edit current pick</button>`;
+      } else {
+        myBadge.classList.add('hidden');
+        submitBtn.textContent = editingMySuggestionId ? 'Save Changes' : 'Submit Suggestion';
+        cancelBtn.classList.toggle('hidden', !editingMySuggestionId);
+        submitNote.textContent = !isSignedIn
+          ? 'Sign in to suggest.'
+          : (!canParticipate ? 'Not on allowlist.' : '');
+      }
+    }
+
+    function prefillMySuggestion() {
+      const mine = getMySuggestion_();
+      if (!mine) return;
+      editingMySuggestionId = mine.id;
+      fTitle.value = mine.title || '';
+      fPlatforms.value = mine.platforms || '';
+      fImage.value = mine.imageUrl || '';
+      fStore.value = mine.storeUrl || '';
+      fTrailer.value = mine.trailerUrl || '';
+      fScreenshots.value = (mine.screenshots || []).join(', ');
+      fNotes.value = mine.notes || '';
+      refreshSuggestionControls_();
+      document.getElementById('suggestionCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function clearSuggestionForm() {
+      editingMySuggestionId = '';
+      ['steamInput','fTitle','fPlatforms','fImage','fStore','fTrailer','fScreenshots','fNotes'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      document.getElementById('steamResults')?.classList.add('hidden');
+      refreshSuggestionControls_();
     }
 
     async function apiCall(action, payload = {}, overrideToken = null) {
@@ -478,6 +564,7 @@
       localStorage.removeItem(GSI_TOKEN_KEY);
       localStorage.removeItem(CACHE_KEY);
       google.accounts?.id?.disableAutoSelect();
+      editingMySuggestionId = '';
       lastFetchedAt = 0;
       appState = null;
       loadData({ force: true });
@@ -575,19 +662,7 @@
         setTimeout(initGsiButton, 50);
       }
 
-      const canParticipate = isUserAllowedToParticipate_();
-      const canSuggest = canParticipate && (phase === 'suggesting' || Boolean(u.isAdmin));
-      const submitBtn = document.getElementById('submitGameBtn');
-      const submitNote = document.getElementById('submitGateNote');
-
-      submitBtn.disabled = !canSuggest;
-      if (!isSignedIn) {
-        submitNote.textContent = 'Sign in to suggest.';
-      } else if (!canParticipate) {
-        submitNote.textContent = 'Not on allowlist.';
-      } else {
-        submitNote.textContent = '';
-      }
+      refreshSuggestionControls_();
 
       document.getElementById('adminPhaseLabel').textContent = phaseLabel_(phase);
       document.getElementById('phaseBtnSuggesting').disabled = phase === 'suggesting';
@@ -1091,9 +1166,18 @@
       }
     }
 
+    function renderSteamStatus_(message) {
+      const box = document.getElementById('steamResults');
+      box.innerHTML = `<div class="search-status">${esc_(message)}</div>`;
+      box.classList.remove('hidden');
+    }
+
     function renderSteamResults(items) {
       const box = document.getElementById('steamResults');
-      if (!items?.length) return box.classList.add('hidden');
+      if (!items?.length) {
+        renderSteamStatus_('No games found.');
+        return;
+      }
       box.innerHTML = items.map(i => `<div class="search-item" onclick="pickSteamGame('${esc_(i.appId)}', '${esc_(i.title)}', '${esc_(i.imageUrl || '')}')">${i.imageUrl ? `<img src="${esc_(i.imageUrl)}" alt="" onerror="onCoverImageError_(this)" />` : ''}<span>${esc_(i.title)}</span></div>`).join('');
       box.classList.remove('hidden');
     }
@@ -1108,6 +1192,7 @@
         return box.classList.add('hidden');
       }
       const seq = ++steamSearchSeq;
+      renderSteamStatus_('Searching Steam…');
       steamTimer = setTimeout(async () => {
         try {
           const items = steamClient
@@ -1117,6 +1202,7 @@
           renderSteamResults(items);
         } catch (err) {
           if (err?.name === 'AbortError' || seq !== steamSearchSeq) return;
+          renderSteamStatus_('Steam search unavailable.');
           toast('Steam search failed: ' + err.message, true);
         }
       }, 280);
@@ -1153,61 +1239,43 @@
       if (!isUserAllowedToParticipate_()) return toast('You are not authorized to submit suggestions.', true);
       if (phase !== 'suggesting' && !isAdmin) return toast('Suggestions are only open during the Suggestion Phase.', true);
 
-      const game = { title: fTitle.value.trim(), platforms: fPlatforms.value.trim(), imageUrl: fImage.value.trim(), storeUrl: fStore.value.trim(), trailerUrl: fTrailer.value.trim(), screenshots: fScreenshots.value.trim(), notes: fNotes.value.trim() };
-      if (!game.title) return toast('Enter a game title.', true);
+      const title = fTitle.value.trim();
+      if (!title) return toast('Enter a game title.', true);
 
-      const tempId = 'temp_' + Date.now();
-      const newEntry = {
-        id: tempId,
-        month: appState?.currentMonth || '',
-        submittedBy: appState?.user?.email || '',
-        submittedByName: appState?.user?.name || appState?.user?.email || '',
-        title: game.title,
-        imageUrl: game.imageUrl,
-        platforms: game.platforms,
-        storeUrl: game.storeUrl,
-        trailerUrl: game.trailerUrl,
-        notes: game.notes,
-        status: 'active',
-        screenshots: game.screenshots ? game.screenshots.split(',').map(s => s.trim()).filter(Boolean) : [],
-        votes: 0
+      const myExisting = !isAdmin ? getMySuggestion_() : null;
+      const targetId = editingMySuggestionId || (myExisting ? myExisting.id : '');
+
+      if (!isAdmin && myExisting && !editingMySuggestionId) {
+        const ok = confirm(
+          `You get one suggestion per month.\n\nReplace "${myExisting.title}" with "${title}"?`
+        );
+        if (!ok) return;
+      }
+
+      const game = {
+        id: targetId,
+        title,
+        platforms: fPlatforms.value.trim(),
+        imageUrl: fImage.value.trim(),
+        storeUrl: fStore.value.trim(),
+        trailerUrl: fTrailer.value.trim(),
+        screenshots: fScreenshots.value.trim(),
+        notes: fNotes.value.trim()
       };
 
-      ['steamInput','fTitle','fPlatforms','fImage','fStore','fTrailer','fScreenshots','fNotes'].forEach(id => document.getElementById(id).value = '');
-      if (appState) {
-        appState.suggestions = appState.suggestions || [];
-        appState.suggestions.push(newEntry);
-        sortSuggestionsInPlace_();
-        renderVotingGrid();
-        renderAdminTable();
-        persistDashboardCache_();
-      }
       btn.disabled = true;
 
       try {
         const res = await apiCall('submitSuggestion', { game });
-        if (appState) {
-          const target = appState.suggestions.find(s => s.id === tempId);
-          if (target) {
-            target.id = res?.id || tempId;
-            target.submittedBy = res?.submittedBy || target.submittedBy;
-            target.submittedByName = res?.submittedByName || target.submittedByName;
-          }
-          renderVotingGrid();
-          renderAdminTable();
-          persistDashboardCache_();
-        }
-        toast('Suggestion submitted!');
+        clearSuggestionForm();
+        toast(res?.updated ? 'Suggestion updated!' : 'Suggestion submitted!');
+        await loadData({ force: true });
       } catch (err) {
-        if (appState) {
-          appState.suggestions = appState.suggestions.filter(s => s.id !== tempId);
-          renderVotingGrid();
-          renderAdminTable();
-          persistDashboardCache_();
-        }
         if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
         toast(err.message, true);
-      } finally { btn.disabled = false; }
+      } finally {
+        refreshSuggestionControls_();
+      }
     }
 
     async function vote(id) {
@@ -1224,7 +1292,6 @@
           if (s.id === id) s.votes = (s.votes || 0) + 1;
         });
         appState.userVotedId = id;
-        sortSuggestionsInPlace_();
         renderVotingGrid();
         renderAdminTable();
       }
@@ -1238,7 +1305,6 @@
         appState.suggestions.forEach(s => {
           if (prevCounts.has(s.id)) s.votes = prevCounts.get(s.id);
         });
-        sortSuggestionsInPlace_();
         renderVotingGrid();
         renderAdminTable();
         if (String(err.message).toLowerCase().includes('sign in')) localStorage.removeItem(GSI_TOKEN_KEY);
@@ -1297,10 +1363,15 @@
     }
 
     async function startNextMonth() {
-      if (!confirm('Advance to next month and open the Suggestion Phase?')) return;
+      const curLabel = appState?.currentMonthLabel || appState?.currentMonth || 'this month';
+      const nextKey = nextMonthKeyClient_(appState?.currentMonth);
+      const nextLabel = nextKey ? formatMonthReadableClient_(nextKey) : 'next month';
+      if (!confirm(`Close ${curLabel} and open the ${nextLabel} Suggestion Phase?`)) return;
+
       const prevState = appState ? JSON.parse(JSON.stringify(appState)) : null;
       try {
         const res = await apiCall('startNextMonth');
+        editingMySuggestionId = '';
         if (appState && res?.currentMonth) {
           appState.currentMonth = res.currentMonth;
           appState.currentMonthLabel = formatMonthReadableClient_(res.currentMonth);
@@ -1334,6 +1405,7 @@
         if (appState.userVotedId === id) appState.userVotedId = '';
         renderVotingGrid();
         renderAdminTable();
+        refreshSuggestionControls_();
         persistDashboardCache_();
       }
 
@@ -1346,6 +1418,7 @@
           appState.userVotedId = prevVotedId;
           renderVotingGrid();
           renderAdminTable();
+          refreshSuggestionControls_();
           persistDashboardCache_();
         }
         toast(err.message, true);
@@ -1355,7 +1428,7 @@
     function openArchiveModal(id) {
       closeAllRowMenus_();
       pendingArchiveId = id;
-      archiveModalText.textContent = 'Archive this winner and advance to next month?';
+      archiveModalText.textContent = 'Archive this winner and switch to Now Playing? The month will advance when you click Start Next Month.';
       archiveModal.classList.remove('hidden');
       syncModalScrollLock_();
     }
@@ -1384,12 +1457,7 @@
 
       try {
         const res = await apiCall('archiveWinner', { suggestionId: pendingArchiveId });
-        toast(`Archived ${res?.archivedTitle || 'winner'}!`);
-        if (appState && res?.nextMonth) {
-          appState.currentMonth = res.nextMonth;
-          appState.currentMonthLabel = formatMonthReadableClient_(res.nextMonth);
-          appState.phase = 'now_playing';
-        }
+        toast(`Archived ${res?.archivedTitle || 'winner'} — now in Now Playing!`);
         loadData({ force: true });
       } catch (err) {
         if (prevState) {
